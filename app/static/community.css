@@ -1,0 +1,38 @@
+/* GOBULL community — aligns with navy/indigo/gold design tokens. */
+.gb-community{max-width:1030px;margin:0 auto;padding-bottom:28px}
+.gb-community-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}
+.gb-community-head h1{font-size:32px;letter-spacing:-.8px;margin:7px 0}
+.gb-community-head p{color:var(--muted);font-size:13px;margin:0;line-height:1.6}
+.gb-community-count{white-space:nowrap;border:1px solid var(--line);border-radius:50px;padding:10px 14px;color:var(--gold);font-weight:700;font-size:12px}
+.gb-community-intro{display:flex;align-items:center;gap:14px;border:1px solid var(--line);background:var(--panel);border-radius:22px;padding:22px;margin-bottom:18px}
+.gb-community-intro>div{flex:1;min-width:0;display:grid;gap:6px}
+.gb-community-intro strong{font-size:17px}.gb-community-intro small{font-size:12px;color:var(--muted);line-height:1.5}
+.gb-community-shield{display:grid;place-items:center;background:var(--panel3);color:var(--gold);width:45px;height:45px;border-radius:15px;font-size:21px;flex:none}
+.gb-community-intro button{flex:none}
+.gb-community-compose,.gb-community-post{border:1px solid var(--line);background:var(--panel);border-radius:20px;padding:22px;margin-bottom:15px}
+.gb-community-compose h2,.gb-community-feedhead h2{font-size:17px;margin:0 0 18px}
+.gb-community-compose label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin:13px 0 7px}
+.gb-community-compose input,.gb-community-compose textarea{display:block;width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;font-size:14px;resize:vertical}
+.gb-community-compose input:focus,.gb-community-compose textarea:focus{outline:2px solid var(--gold);outline-offset:1px}
+.gb-community-compose-actions,.gb-community-feedhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.gb-community-compose-actions{margin-top:16px}.gb-community-compose-actions small{font-size:11px;color:var(--muted)}
+.gb-community-feedhead{margin:28px 0 13px}.gb-community-feedhead h2{margin:0}
+.gb-community-postmeta{display:flex;align-items:center;gap:11px}.gb-community-avatar{display:grid;place-items:center;flex:none;width:39px;height:39px;border-radius:13px;background:var(--panel3);color:var(--gold);font-size:19px;font-weight:800}
+.gb-community-postmeta>div:nth-child(2){display:grid;gap:4px;flex:1}.gb-community-postmeta strong{font-size:13px}.gb-community-postmeta small{font-size:11px;color:var(--muted)}
+.gb-community-admin{display:inline-block;margin-left:6px;color:var(--gold);font-size:9px;font-weight:800;letter-spacing:.06em}
+.gb-community-pin{color:var(--gold);font-size:11px}
+.gb-community-post h3{font-size:19px;margin:18px 0 10px;line-height:1.35}
+.gb-community-message{font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 20px}
+.gb-community-reacts{display:flex;gap:7px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:15px}
+.gb-community-react{background:var(--panel2);border:1px solid var(--line);border-radius:22px;padding:8px 12px;min-height:38px;color:var(--text);cursor:pointer}
+.gb-community-react span{font-size:11px;color:var(--muted);margin-left:5px}
+.gb-community-react.selected{border-color:var(--gold);background:var(--panel3)}
+.gb-community-react:disabled{opacity:.55;cursor:not-allowed}
+.gb-community-mod{display:flex;gap:16px;justify-content:flex-end;border-top:1px solid var(--line);margin-top:15px;padding-top:12px}
+.gb-community-mod button{background:transparent;border:0;color:var(--gold);font-size:12px;cursor:pointer;padding:8px}
+.gb-community-mod button.gb-community-delete{color:#ef8f93}
+.gb-community-empty{text-align:center;border:1px dashed var(--line);border-radius:18px;padding:36px 18px;color:var(--muted)}
+.gb-community-empty strong{color:var(--text)}
+.gb-community-pagination{display:flex;justify-content:center;gap:12px;margin:20px 0}
+.gb-community-note{font-size:12px;color:var(--muted);line-height:1.6}
+@media(max-width:550px){.gb-community-head{align-items:flex-start;flex-direction:column}.gb-community-head h1{font-size:28px}.gb-community-intro{padding:15px;flex-wrap:wrap}.gb-community-intro button{width:100%}.gb-community-compose,.gb-community-post{padding:16px}.gb-community-compose-actions button{width:100%}.gb-community-post h3{font-size:17px}}

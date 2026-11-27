@@ -1,0 +1,24 @@
+{
+  "name": "GoBull",
+  "short_name": "GoBull",
+  "description": "Indian stock market education and virtual paper trading simulator.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0D1030",
+  "theme_color": "#0D1030",
+  "icons": [
+    {
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0D1030"><meta name="description" content="GOBULL — practise Indian stock market trading with virtual money.">
+<title>GoBull — Virtual Trading</title>
+<link rel="icon" type="image/png" href="/static/gobull-icon.png">
+<link rel="apple-touch-icon" href="/static/gobull-icon.png">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="stylesheet" href="/static/styles.css">
+</head><body>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="auth-screen" class="auth-screen">
+  <div class="auth-glow"></div>
+  <div class="auth-left">
+    <div class="brand brand-large"><img class="gb-brand-auth-image" src="/static/gobull-brand-original.png" alt="GoBull" width="220" height="220"></div>
+    <span class="eyebrow">PRACTISE TRADING WITH VIRTUAL MONEY</span>
+    <h1>Learn to trade<br><span>with ₹10,00,000</span><br>of virtual money</h1>
+    <p>Place virtual trades, watch your P&amp;L, and learn from every trade. No real money is involved.</p>
+    <div class="auth-features"><div><span class="feature-icon">↗</span> ₹10 lakh virtual balance</div><div><span class="feature-icon">◫</span> Practise equity and F&amp;O trades</div><div><span class="feature-icon">✳</span> Explore strategies and backtests</div></div>
+    <div class="auth-disclaimer">DEMO OR PERSONAL YAHOO RESEARCH · NOT LICENSED FOR COMMERCIAL USE</div>
+  </div>
+  <div class="auth-card"><div class="auth-header"><div class="badge badge-outline">VIRTUAL MONEY ONLY</div><h2 id="auth-title">Welcome back</h2><p id="auth-copy">Use your email and password.</p></div>
+    <form id="auth-form"><div id="name-field" class="field hidden"><label for="auth-name">Full name</label><input id="auth-name" type="text" placeholder="Your name" autocomplete="name"></div><div class="field"><label for="auth-email">Email address</label><input id="auth-email" type="email" required placeholder="you@example.com" autocomplete="email"></div><div class="field"><label for="auth-password">Password</label><input id="auth-password" type="password" required minlength="8" placeholder="At least 8 characters" autocomplete="current-password"></div><div class="field hidden" id="bootstrap-field"><label for="auth-bootstrap">Admin setup key (first account only, if configured)</label><input id="auth-bootstrap" type="password" autocomplete="off" maxlength="200" placeholder="Required only for first admin signup"></div><button type="submit" class="btn primary btn-full" id="auth-submit">Sign in <span>→</span></button></form>
+    <p class="auth-switch"><span id="switch-text">New to GOBULL?</span> <button id="switch-auth" class="text-button">Create an account</button></p><p class="auth-bottom">Virtual money only. Nothing here uses real funds.</p>
+  </div>
+</div>
+<div id="app-shell" class="app-shell hidden">
+  <aside class="sidebar"><div class="sidebar-top"><div class="brand"><img class="gb-brand-sidebar-image" src="/static/gobull-wordmark-transparent.png" alt="GoBull" width="164" height="38"></div><button id="sidebar-close" class="mobile-close">✕</button></div>
+    <div class="workspace-label">YOUR WORKSPACE <span class="live-dot"></span></div>
+    <nav id="nav" aria-label="Primary navigation">
+      <button class="nav-item active" data-page="overview"><span class="nav-icon">⌂</span> Home</button>
+      <button class="nav-item" data-page="watchlist"><span class="nav-icon">☆</span> Watchlist</button>
+      <button class="nav-item" data-page="portfolio"><span class="nav-icon">▣</span> Portfolio</button>
+      <button class="nav-item" data-page="terminal"><span class="nav-icon">◫</span> Trading Terminal</button>
+      <button class="nav-item" data-page="futures"><span class="nav-icon">↗</span> Futures Terminal <span class="nav-pill">DEMO</span></button>
+      <button class="nav-item" data-page="options"><span class="nav-icon">▤</span> Option Chain</button>
+      <div class="nav-heading">MARKET INTELLIGENCE</div>
+      <button class="nav-item" data-page="news"><span class="nav-icon">▤</span> Market News</button>
+      <button class="nav-item" data-page="community"><span class="nav-icon">♧</span> Community</button>
+      <button class="nav-item" data-page="sarvam"><span class="nav-icon">✧</span> Sarvam Assistant</button>
+      <button class="nav-item" data-page="dividends"><span class="nav-icon">▦</span> Dividend Calendar</button>
+      <div class="nav-heading">STRATEGY LAB</div>
+      <button class="nav-item" data-page="strategies"><span class="nav-icon">✧</span> Strategy Builder <span class="nav-pill">NEW</span></button>
+      <button class="nav-item" data-page="backtests"><span class="nav-icon">◴</span> Backtesting</button>
+      <button class="nav-item" data-page="replay"><span class="nav-icon">▶</span> Market Replay <span class="nav-pill">7 DAYS</span></button>
+      <button class="nav-item" data-page="automations"><span class="nav-icon">⌁</span> Automations</button>
+      <div class="nav-heading">ACCOUNT</div>
+      <button class="nav-item" data-page="journal"><span class="nav-icon">▤</span> Trading Journal</button>
+      <button class="nav-item" data-page="risk"><span class="nav-icon">⛨</span> My Risk Limits</button>
+      <button class="nav-item" data-page="history"><span class="nav-icon">≡</span> Order History</button>
+      <button class="nav-item" data-page="billing"><span class="nav-icon">◇</span> Plans & Billing</button>
+      <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span> Settings</button>
+      <button class="nav-item hidden" id="admin-nav" data-page="admin"><span class="nav-icon">▣</span> Admin Panel</button>
+    </nav>
+    <div class="sidebar-bottom"><div class="paper-card"><span class="paper-icon">◎</span><div><strong>VIRTUAL MONEY</strong><small>Simulated data only</small></div><span class="status-pulse"></span></div><button id="sidebar-upgrade" class="upgrade-mini"><span>✦</span><span><strong>Unlock Pro Demo</strong><small>Backtest & automate</small></span><span>↗</span></button><button id="logout" class="logout"><span>↪</span> Sign out</button></div>
+  </aside>
+  <div class="main-area"><header class="topbar"><div class="topbar-left"><button id="mobile-menu" class="icon-btn mobile-only" aria-label="Open menu">☰</button><span id="breadcrumb">GOBULL <span>/</span> Home</span><span class="simulation-chip"><i></i> SYNTHETIC MARKET</span></div><div class="topbar-right"><span class="topbar-clock" id="clock">—</span><span class="market-chip">NSE · DEMO</span><div class="avatar" id="avatar">TP</div><span id="header-username" class="header-username">Trader</span></div></header>
+    <main class="content" id="content"><div class="loading-panel">Loading your workspace...</div></main>
+    <footer class="footer">GOBULL <span>•</span> EDUCATIONAL SIMULATOR <span>•</span> SYNTHETIC PRICES — NOT NSE/BSE DATA <span>•</span> NO REAL ORDERS</footer>
+  </div>
+  <nav class="bottom-nav" aria-label="Mobile main navigation"><button data-page="overview" class="bottom-item active"><span>⌂</span>Home</button><button data-page="watchlist" class="bottom-item"><span>☆</span>Watchlist</button><button data-page="portfolio" class="bottom-item"><span>▣</span>Portfolio</button><button data-page="news" class="bottom-item"><span>▤</span>News</button><button data-page="sarvam" class="bottom-item"><span>✧</span>Sarvam</button><button id="more-menu" class="bottom-item"><span>☷</span>More</button></nav>
+</div>
+<link rel="stylesheet" href="/static/research-lab.css">
+<script src="/static/app.js" defer></script>
+<script src="/static/research-lab.js" defer></script>
+<link rel="stylesheet" href="/static/gobull.css">
+<script src="/static/gobull.js" defer></script>
+<link rel="stylesheet" href="/static/replay.css">
+<script src="/static/replay.js" defer></script>
+<script src="/static/market-cards.js" defer></script>
+<link rel="stylesheet" href="/static/community.css">
+<script src="/static/community.js" defer></script>
+<link rel="stylesheet" href="/static/order-ticket.css">
+<script src="/static/order-ticket.js" defer></script>
+<link rel="stylesheet" href="/static/dashboard-top.css">
+<script src="/static/dashboard-top.js" defer></script>
+<link rel="stylesheet" href="/static/futures.css">
+<script src="/static/futures.js" defer></script>
+<link rel="stylesheet" href="/static/risk-journal.css">
+<script src="/static/risk-journal.js" defer></script>
+<link rel="stylesheet" href="/static/sarvam.css">
+</body></html>
