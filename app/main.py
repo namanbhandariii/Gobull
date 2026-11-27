@@ -15,6 +15,7 @@ from fastapi import FastAPI, Depends, HTTPException, Header, Request, Response a
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
 from . import market, storage, strategy, yahoo_data, news_dividends, backtest_lab, instrument_catalog, replay, market_insights, community, futures, risk_journal, sarvam_assistant
 
@@ -89,6 +90,7 @@ if PRODUCTION and (not os.getenv('CORS_ORIGINS') or any(not o.startswith('https:
 _backtest_slots=threading.BoundedSemaphore(2)
 _ws_limit=asyncio.Semaphore(100)
 
+app.add_middleware(GZipMiddleware,minimum_size=500)
 app.add_middleware(CORSMiddleware,allow_origins=allowed,allow_methods=['GET','POST','DELETE','PUT'],allow_headers=['Authorization','Content-Type'])
 app.mount('/static',StaticFiles(directory=str(STATIC)),name='static')
 
@@ -142,6 +144,8 @@ async def security_middleware(request:Request,call_next):
     response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     if path.startswith('/api/auth/') or path.startswith('/api/account') or path.startswith('/api/admin/') or path=='/api/me':
         response.headers['Cache-Control']='no-store'
+    elif path.startswith('/static/'):
+        response.headers['Cache-Control']='public, max-age=300'
     if PRODUCTION: response.headers['Strict-Transport-Security']='max-age=31536000; includeSubDomains'
     return response
 

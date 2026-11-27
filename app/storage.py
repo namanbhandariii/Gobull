@@ -1,6 +1,6 @@
 """SQLite & PostgreSQL (Supabase) persistence and virtual trading invariants."""
 from __future__ import annotations
-import hashlib, hmac, math, os, re, secrets, sqlite3, time
+import hashlib, hmac, math, os, queue, re, secrets, sqlite3, threading, time
 from contextlib import contextmanager
 from pathlib import Path
 from . import market
@@ -69,14 +69,44 @@ class _PgRow(dict):
         if isinstance(key,int): return list(self.values())[key]
         return super().__getitem__(key)
 
+_pg_pool_lock=threading.Lock()
+_pg_pools:dict[str,queue.LifoQueue]={}
+
+def _pg_pool(url:str)->queue.LifoQueue:
+    with _pg_pool_lock:
+        pool=_pg_pools.get(url)
+        if pool is None:
+            pool=queue.LifoQueue(maxsize=8)
+            _pg_pools[url]=pool
+        return pool
+
+def _open_pg(url:str):
+    import psycopg
+    from psycopg.rows import dict_row
+    kw={'autocommit':True,'row_factory':dict_row,'connect_timeout':15}
+    if 'sslmode=' not in url and 'localhost' not in url and '127.0.0.1' not in url:
+        kw['sslmode']='require'
+    return psycopg.connect(url,**kw)
+
 class _PgConnection:
     def __init__(self,url:str):
-        import psycopg
-        from psycopg.rows import dict_row
-        kw={'autocommit':True,'row_factory':dict_row,'connect_timeout':15}
-        if 'sslmode=' not in url and 'localhost' not in url and '127.0.0.1' not in url:
-            kw['sslmode']='require'
-        self._conn=psycopg.connect(url,**kw)
+        self._url=url
+        self._pool=_pg_pool(url)
+        self._conn=None
+        while True:
+            try:
+                cand=self._pool.get_nowait()
+            except queue.Empty:
+                cand=_open_pg(url)
+                break
+            if getattr(cand,'closed',True) or getattr(cand,'broken',False):
+                try: cand.close()
+                except Exception: pass
+                continue
+            self._conn=cand
+            break
+        if self._conn is None:
+            self._conn=cand
     def execute(self,sql:str,params=()):
         pg_sql=_translate_sql(sql)
         if not pg_sql: return _PgCursor(None)
@@ -99,7 +129,26 @@ class _PgConnection:
             pg_sql=_translate_sql(stmt)
             if pg_sql: self._conn.execute(pg_sql)
     def close(self):
-        self._conn.close()
+        c=self._conn
+        if c is None: return
+        self._conn=None
+        try:
+            if getattr(c,'closed',True) or getattr(c,'broken',False):
+                c.close()
+                return
+            try:
+                if getattr(c,'info',None) and c.info.transaction_status!=0:
+                    c.rollback()
+            except Exception:
+                c.close()
+                return
+            self._pool.put_nowait(c)
+        except queue.Full:
+            try: c.close()
+            except Exception: pass
+        except Exception:
+            try: c.close()
+            except Exception: pass
     def __enter__(self): return self
     def __exit__(self,exc_type,exc_val,exc_tb):
         self.close()
