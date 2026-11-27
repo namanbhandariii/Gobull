@@ -7,7 +7,7 @@ const gbLoading = '<div class="gb-loading" role="status">Loading market informat
 const gbMoney = v => INR(v);
 const gbPercent = v => pct(v);
 const gbStatus = () => 'NSE Market';
-function gbMarketBadge() { return `<span class="gb-tag">✦ Paper Trading</span>` }
+function gbMarketBadge() { return '' }
 function gbHeader(title, sub = '') { return `<div class="gb-page-heading"><div><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${gbMarketBadge()}</div>` }
 function gbStockRow(item) { const change = Number(item.change_pct || 0); return `<button type="button" class="gb-stock-row" data-gb-stock="${esc(item.symbol)}"><span class="gb-monogram">${esc(item.symbol.slice(0, 2))}</span><span class="gb-stock-identity"><strong>${esc(item.symbol)}</strong><small>${esc(item.name || item.exchange || 'Indian market')}</small></span><span class="gb-stock-price"><strong>${gbMoney(item.ltp)}</strong><small class="${pos(change)}">${gbPercent(change)}</small></span><span class="gb-arrow" aria-hidden="true">›</span></button>` }
 function gbBindStocks() { $$('[data-gb-stock]').forEach(el => el.onclick = () => { state.symbol = el.dataset.gbStock; if (typeof syncMarketSubscriptions === 'function') syncMarketSubscriptions(); navigate('stock') }) }
