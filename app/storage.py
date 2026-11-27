@@ -73,7 +73,10 @@ class _PgConnection:
     def __init__(self,url:str):
         import psycopg
         from psycopg.rows import dict_row
-        self._conn=psycopg.connect(url,autocommit=True,row_factory=dict_row,connect_timeout=15)
+        kw={'autocommit':True,'row_factory':dict_row,'connect_timeout':15}
+        if 'sslmode=' not in url and 'localhost' not in url and '127.0.0.1' not in url:
+            kw['sslmode']='require'
+        self._conn=psycopg.connect(url,**kw)
     def execute(self,sql:str,params=()):
         pg_sql=_translate_sql(sql)
         if not pg_sql: return _PgCursor(None)
