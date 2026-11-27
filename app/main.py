@@ -140,7 +140,7 @@ async def security_middleware(request:Request,call_next):
     response.headers['X-Frame-Options']='DENY'
     response.headers['Permissions-Policy']='camera=(), microphone=(), geolocation=(), payment=()'
     response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-    if path.startswith('/api/auth/') or path.startswith('/api/account') or path.startswith('/api/admin/'):
+    if path.startswith('/api/auth/') or path.startswith('/api/account') or path.startswith('/api/admin/') or path=='/api/me':
         response.headers['Cache-Control']='no-store'
     if PRODUCTION: response.headers['Strict-Transport-Security']='max-age=31536000; includeSubDomains'
     return response
@@ -505,6 +505,11 @@ async def market_socket(ws:WebSocket):
 def homepage(): return FileResponse(STATIC/'index.html')
 @app.get('/api/health')
 def health(): return {'status':'ok','data_source':market.provider_mode(),'live_trading':False,'market':market.status()}
+@app.get('/api/auth/status')
+def auth_status():
+    with storage.conn() as c:
+        has_admin=bool(c.execute("SELECT 1 FROM users WHERE role='admin' LIMIT 1").fetchone())
+    return {'admin_exists':has_admin,'bootstrap_key_required':bool(not has_admin and os.getenv('ADMIN_BOOTSTRAP_KEY',''))}
 @app.post('/api/auth/register')
 def register(body:Register,request:Request,response:FastAPIResponse):
     if '@' not in body.email or '.' not in body.email.split('@')[-1]: raise HTTPException(400,'Enter a valid email')
