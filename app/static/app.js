@@ -14,11 +14,8 @@ const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(bo
 
 function applyMarketMode(mode, status) {
   state.marketMode = mode; state.marketStatus = status || state.marketStatus;
-  const research = mode === 'yfinance';
-  const chip = $('.simulation-chip'); if (chip) chip.innerHTML = research ? '◉ YAHOO RESEARCH — NOT EXCHANGE REAL-TIME' : '◉ SYNTHETIC MARKET';
-  const paper = $('.paper-card small'); if (paper) paper.textContent = research ? 'Yahoo · personal research only' : 'Simulated data only';
-  const foot = $('.footer'); if (foot) foot.textContent = research ? 'TRADEPILOT INDIA • YAHOO RESEARCH DATA MAY BE DELAYED / STALE • PERSONAL USE ONLY • VIRTUAL ORDERS' : 'TRADEPILOT INDIA • EDUCATIONAL SIMULATOR • SYNTHETIC PRICES • NO REAL ORDERS';
-  const marketchip = $('.market-chip'); if (marketchip) marketchip.textContent = research ? 'YAHOO · RESEARCH' : 'NSE · DEMO';
+  const foot = $('.footer'); if (foot) foot.textContent = 'GOBULL • PAPER TRADING LAB • EDUCATIONAL USE ONLY';
+  const marketchip = $('.market-chip'); if (marketchip) marketchip.textContent = 'NSE';
 }
 function currentSubscriptionSymbols() {
   return [...new Set([state.symbol, ...(state.watchlist || []).map(x => x.symbol), 'NIFTY50', 'BANKNIFTY', 'SENSEX', 'RELIANCE', 'TCS', 'INFY', 'HDFCBANK', 'ICICIBANK', 'SBIN'].filter(Boolean))].slice(0, 30);

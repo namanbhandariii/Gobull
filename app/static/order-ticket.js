@@ -73,7 +73,7 @@
     const dialog=document.createElement('div');
     dialog.id='gb-order-ticket';dialog.className='gt-backdrop';
     dialog.innerHTML=`<section class="gt-card" role="dialog" aria-modal="true" aria-labelledby="gt-title" tabindex="-1">
-      <header class="gt-head"><div><span class="gt-kicker">GOBULL · VIRTUAL ORDER</span><h2 id="gt-title">Place an order</h2><div class="gt-subtitle">${safe(q.symbol)} <span>·</span> ${safe(q.exchange||'NSE')} <span>·</span> <b>${money(q.ltp)}</b></div></div><button class="gt-close" id="gt-close" type="button" aria-label="Close order ticket">×</button></header>
+      <header class="gt-head"><div><span class="gt-kicker">GOBULL · PAPER ORDER</span><h2 id="gt-title">Place an order</h2><div class="gt-subtitle">${safe(q.symbol)} <span>·</span> ${safe(q.exchange||'NSE')} <span>·</span> <b>${money(q.ltp)}</b></div></div><button class="gt-close" id="gt-close" type="button" aria-label="Close order ticket">×</button></header>
       <div id="gt-editor">
         <div class="gt-segment" aria-label="Order side"><button id="gt-side-buy" type="button" class="gt-buy ${side==='BUY'?'selected':''}">↗ &nbsp;Buy</button><button id="gt-side-sell" type="button" class="gt-sell ${side==='SELL'?'selected':''}">↘ &nbsp;Sell</button></div>
         <div class="gt-segment gt-market-types" aria-label="Product type"><button type="button" id="gt-cash" class="${q.type==='OPTION'?'':'selected'}" ${q.type==='OPTION'?'disabled':''}>CASH / EQUITY</button><button type="button" id="gt-fno" class="${q.type==='OPTION'?'selected':''}" ${q.type==='OPTION'?'':'disabled title="Choose a specific F&O contract from the Option Chain"'}>F&amp;O</button></div>
@@ -82,11 +82,11 @@
         <label class="gt-field" id="gt-price-field" ${selectedKind==='MARKET'?'hidden':''}><span id="gt-price-label">${selectedKind==='STOP'?'Trigger price':'Limit price'} (₹)</span><input id="gt-limit-price" type="number" min="0.01" step="0.01" inputmode="decimal" value="${safe(startingPrice)}"></label>
         <div class="gt-risk-row"><label class="gt-field">Automatic stop-loss (optional)<input id="gt-stop" type="number" min="0.01" step="0.01" placeholder="Enter price" inputmode="decimal"></label><label class="gt-field">Automatic target (optional)<input id="gt-target" type="number" min="0.01" step="0.01" placeholder="Enter price" inputmode="decimal"></label></div>
         <p class="gt-risk-note">When the entry fills, selected levels become an <strong>automatic OCO exit</strong>: the first observed trigger closes the protected quantity and cancels the other exit. A pending entry arms its exits only after fill. Checks run while the backend is online (about every 12 seconds), using available quotes; fills may differ from your threshold. This is not a broker-guaranteed stop.</p>
-        <div class="gt-summary"><div><span>Estimated order value</span><strong id="gt-estimated">—</strong></div><div><span>Available virtual funds</span><strong id="gt-funds">—</strong></div></div>
-        <p id="gt-info" class="gt-info">Virtual funds only.</p><p id="gt-error" class="gt-error" role="alert" hidden></p>
+        <div class="gt-summary"><div><span>Estimated order value</span><strong id="gt-estimated">—</strong></div><div><span>Available funds</span><strong id="gt-funds">—</strong></div></div>
+        <p id="gt-info" class="gt-info">Paper funds only.</p><p id="gt-error" class="gt-error" role="alert" hidden></p>
         <button id="gt-submit" type="button" class="gt-primary ${side==='BUY'?'buy':'sell'}">Review order →</button>
       </div>
-      <div id="gt-review" hidden><h3>Review your order</h3><div id="gt-review-summary" class="gt-review-lines"></div><p class="gt-review-warning">This is virtual trading. Your order will be sent to the GOBULL simulation engine only after confirmation. Market orders may fill immediately.</p><p id="gt-review-error" class="gt-error" role="alert" hidden></p><div class="gt-review-actions"><button id="gt-edit" type="button" class="gt-secondary">← Edit order</button><button id="gt-confirm" type="button" class="gt-primary ${side==='BUY'?'buy':'sell'}">Confirm virtual ${side.toLowerCase()}</button></div></div>
+      <div id="gt-review" hidden><h3>Review your order</h3><div id="gt-review-summary" class="gt-review-lines"></div><p class="gt-review-warning">Your order will be sent to the GOBULL execution engine after confirmation.</p><p id="gt-review-error" class="gt-error" role="alert" hidden></p><div class="gt-review-actions"><button id="gt-edit" type="button" class="gt-secondary">← Edit order</button><button id="gt-confirm" type="button" class="gt-primary ${side==='BUY'?'buy':'sell'}">Confirm ${side.toLowerCase()}</button></div></div>
     </section>`;
     document.body.appendChild(dialog);active=dialog;document.body.classList.add('gb-ticket-open');
     const close=()=>destroy();
@@ -109,7 +109,7 @@
         const o=reviewed;
         el('gt-review-summary').innerHTML=[['Action',o.payload.side],['Symbol',o.payload.symbol],['Product',q.type==='OPTION'?'F&O option':'Cash equity'],['Order type',o.payload.order_type],['Quantity',String(o.payload.qty)],['Reference price',money(o.price)],['Estimated value',money(o.notional)],['Automatic stop-loss',o.stop===null?'Not set':money(o.stop)],['Automatic target',o.target===null?'Not set':money(o.target)]].map(([k,v])=>`<div><span>${safe(k)}</span><strong>${safe(v)}</strong></div>`).join('');
         el('gt-editor').hidden=true;el('gt-review').hidden=false;
-        el('gt-confirm').textContent=`Confirm virtual ${o.payload.side.toLowerCase()}`;
+        el('gt-confirm').textContent=`Confirm ${o.payload.side.toLowerCase()}`;
         el('gt-confirm').className=`gt-primary ${o.payload.side==='BUY'?'buy':'sell'}`;
         el('gt-confirm').focus();
       }catch(e){showError(e.message)}
