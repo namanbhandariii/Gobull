@@ -89,6 +89,7 @@ async function gbSarvam() {
     b.onclick = () => askQuestion(b.dataset.gbQuestion || b.textContent);
   });
 }
+renderOverview = gbHome;
 renderPage = async function () { if (state.page === 'overview') return gbHome(); if (state.page === 'watchlist') return gbWatchlist(); if (state.page === 'portfolio') return gbPortfolio(); if (state.page === 'stock') return gbStock(); if (state.page === 'sarvam') return gbSarvam(); return gobullRenderPage() };
 navigate = async function (page) { await gobullNavigate(page); $$('.bottom-item[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === page)); if (page === 'stock') $$('.bottom-item[data-page=watchlist]').forEach(b => b.classList.add('active')); $('#breadcrumb').innerHTML = `GOBULL <span>/</span> ${esc({ overview: 'Home', watchlist: 'Watchlist', portfolio: 'Portfolio', stock: 'Stock details', sarvam: 'Sarvam', terminal: 'Trading terminal', news: 'News', dividends: 'Corporate actions' }[page] || page)}` };
 renderSettings = async function () { await gobullSettings(); $('#content').insertAdjacentHTML('afterbegin', `<div class="gb-theme-settings"><strong>Appearance</strong><div class="gb-segment"><button data-gb-theme="system">System</button><button data-gb-theme="dark">Dark</button><button data-gb-theme="light">Light</button></div></div>`); $$('[data-gb-theme]').forEach(b => { b.classList.toggle('active', (localStorage.getItem('gb_theme') || 'dark') === b.dataset.gbTheme); b.onclick = () => gbTheme(b.dataset.gbTheme) }) };
