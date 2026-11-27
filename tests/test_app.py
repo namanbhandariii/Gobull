@@ -54,6 +54,8 @@ def test_complete_user_journey():
         assert c.get('/api/admin/stats',headers=h2).status_code==403
         assert c.get('/api/account').status_code==401
         assert c.get('/').status_code==200
+        assert c.head('/').status_code==200
+        assert c.head('/api/health').status_code==200
 
 def test_options_and_lot_rules():
     with TestClient(app) as c:

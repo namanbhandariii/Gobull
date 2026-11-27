@@ -501,9 +501,9 @@ async def market_socket(ws:WebSocket):
     finally:
         _ws_limit.release()
 
-@app.get('/')
+@app.api_route('/',methods=['GET','HEAD'])
 def homepage(): return FileResponse(STATIC/'index.html')
-@app.get('/api/health')
+@app.api_route('/api/health',methods=['GET','HEAD'])
 def health(): return {'status':'ok','data_source':market.provider_mode(),'live_trading':False,'market':market.status()}
 @app.get('/api/auth/status')
 def auth_status():
