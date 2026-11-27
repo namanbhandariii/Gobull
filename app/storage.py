@@ -1,12 +1,105 @@
-"""SQLite persistence and virtual trading invariants."""
+"""SQLite & PostgreSQL (Supabase) persistence and virtual trading invariants."""
 from __future__ import annotations
-import hashlib, hmac, math, os, secrets, sqlite3, time
+import hashlib, hmac, math, os, re, secrets, sqlite3, time
 from contextlib import contextmanager
 from pathlib import Path
 from . import market
 from .market import instrument
 
 DATABASE_PATH=os.environ.get('DATABASE_PATH',str(Path(__file__).resolve().parent.parent/'data'/'papertrade.db'))
+
+_SERIAL_TABLES={'users','positions','orders','ledger','strategies','backtests','audit','brackets','journal_lots','journal_trades','community_posts','futures_orders','replay_sessions','replay_orders'}
+_INSERT_ID_RE=re.compile(r'^\s*INSERT\s+INTO\s+([A-Za-z_][A-Za-z0-9_]*)\b',re.IGNORECASE)
+
+def database_url():
+    url=(os.environ.get('DATABASE_URL') or '').strip()
+    if url.startswith('postgres://'):
+        url='postgresql://'+url[len('postgres://'):]
+    return url
+
+def is_postgres():
+    return database_url().startswith('postgresql://')
+
+def _translate_sql(sql: str) -> str:
+    s=sql.strip()
+    up=s.upper()
+    if up=='BEGIN IMMEDIATE': return 'BEGIN'
+    if up.startswith('PRAGMA '): return ''
+    s=re.sub(r'\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b','SERIAL PRIMARY KEY',s,flags=re.IGNORECASE)
+    s=re.sub(r'\bREAL\b','DOUBLE PRECISION',s,flags=re.IGNORECASE)
+    s=re.sub(r'\bORDER\s+BY\s+rowid\b','ORDER BY ctid',s,flags=re.IGNORECASE)
+    if re.match(r'^\s*INSERT\s+OR\s+IGNORE\s+INTO\b',s,flags=re.IGNORECASE):
+        s=re.sub(r'^\s*INSERT\s+OR\s+IGNORE\s+INTO\b','INSERT INTO',s,count=1,flags=re.IGNORECASE)+' ON CONFLICT DO NOTHING'
+    # Replace SQLite '?' placeholders outside single-quoted string literals with '%s'.
+    out=[]; in_str=False; i=0; n=len(s)
+    while i<n:
+        ch=s[i]
+        if ch=="'":
+            out.append(ch)
+            if in_str and i+1<n and s[i+1]=="'":
+                out.append("'"); i+=2; continue
+            in_str=not in_str
+        elif ch=='?' and not in_str:
+            out.append('%s')
+        else:
+            out.append(ch)
+        i+=1
+    return ''.join(out)
+
+def _needs_returning_id(pg_sql: str) -> bool:
+    if 'RETURNING' in pg_sql.upper() or 'ON CONFLICT' in pg_sql.upper(): return False
+    m=_INSERT_ID_RE.match(pg_sql)
+    return bool(m and m.group(1).lower() in _SERIAL_TABLES)
+
+class _PgCursor:
+    def __init__(self,cur,lastrowid=None):
+        self._cur=cur; self.lastrowid=lastrowid
+    @property
+    def rowcount(self): return self._cur.rowcount
+    def fetchone(self):
+        r=self._cur.fetchone()
+        return _PgRow(r) if isinstance(r,dict) else r
+    def fetchall(self):
+        return [_PgRow(r) if isinstance(r,dict) else r for r in self._cur.fetchall()]
+    def __iter__(self):
+        return iter(self.fetchall())
+
+class _PgRow(dict):
+    def __getitem__(self,key):
+        if isinstance(key,int): return list(self.values())[key]
+        return super().__getitem__(key)
+
+class _PgConnection:
+    def __init__(self,url:str):
+        import psycopg
+        from psycopg.rows import dict_row
+        self._conn=psycopg.connect(url,autocommit=True,row_factory=dict_row,connect_timeout=15)
+    def execute(self,sql:str,params=()):
+        pg_sql=_translate_sql(sql)
+        if not pg_sql: return _PgCursor(None)
+        lastrowid=None
+        if _needs_returning_id(pg_sql):
+            pg_sql_ret=pg_sql.rstrip().rstrip(';')+' RETURNING id'
+            cur=self._conn.execute(pg_sql_ret,tuple(params) if params is not None else ())
+            r=cur.fetchone()
+            if isinstance(r,dict): lastrowid=r.get('id')
+            return _PgCursor(cur,lastrowid=lastrowid)
+        cur=self._conn.execute(pg_sql,tuple(params) if params is not None else ())
+        return _PgCursor(cur)
+    def executemany(self,sql:str,seq):
+        pg_sql=_translate_sql(sql)
+        if not pg_sql: return
+        with self._conn.cursor() as cur:
+            cur.executemany(pg_sql,seq)
+    def executescript(self,script:str):
+        for stmt in script.split(';'):
+            pg_sql=_translate_sql(stmt)
+            if pg_sql: self._conn.execute(pg_sql)
+    def close(self):
+        self._conn.close()
+    def __enter__(self): return self
+    def __exit__(self,exc_type,exc_val,exc_tb):
+        self.close()
 
 class _ClosingConnection(sqlite3.Connection):
     """Close SQLite handle when exiting a `with` block so Windows file locks release promptly."""
@@ -17,6 +110,8 @@ class _ClosingConnection(sqlite3.Connection):
             self.close()
 
 def conn():
+    if is_postgres():
+        return _PgConnection(database_url())
     db=sqlite3.connect(DATABASE_PATH,timeout=15,isolation_level=None,check_same_thread=False,factory=_ClosingConnection)
     db.row_factory=sqlite3.Row
     db.execute('PRAGMA foreign_keys=ON')
@@ -41,7 +136,8 @@ def row(result):
     return dict(r) if r is not None else None
 
 def init_db():
-    Path(DATABASE_PATH).parent.mkdir(parents=True,exist_ok=True)
+    if not is_postgres():
+        Path(DATABASE_PATH).parent.mkdir(parents=True,exist_ok=True)
     with conn() as c:
         c.executescript('''
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT UNIQUE NOT NULL,name TEXT NOT NULL,password_hash TEXT NOT NULL,plan TEXT NOT NULL DEFAULT 'free',role TEXT NOT NULL DEFAULT 'user',created_at INTEGER NOT NULL);
@@ -125,6 +221,8 @@ def clear_auth_failures(key):
 def register(email,name,password,bootstrap_key=None):
     email=email.strip().lower()
     with transaction() as c:
+        if is_postgres():
+            c.execute('SELECT pg_advisory_xact_lock(72819)')
         if row(c.execute('SELECT id FROM users WHERE email=?',(email,))): raise ValueError('Email already registered')
         # BEGIN IMMEDIATE in transaction() serializes concurrent signups so
         # exactly one first user receives admin access.
