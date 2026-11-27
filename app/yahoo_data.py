@@ -229,9 +229,34 @@ async def stream_forever(stop_event: asyncio.Event):
 
 def refresh_latest_history(symbol):
     """Best-effort REST backup. A historical bar close is NEVER labelled a streaming tick."""
-    data = fetch_history(symbol, '1m', 3)
-    latest = data[-1]
-    return ingest(symbol, latest['close'], latest['time'], 'yahoo_historical_close')
+    daily = []
+    try:
+        daily = fetch_history(symbol, '1d', 5)
+    except Exception:
+        daily = []
+    prev_close = daily[-2]['close'] if len(daily) >= 2 else None
+    try:
+        data = fetch_history(symbol, '1m', 3)
+        latest = data[-1]
+    except Exception:
+        if not daily:
+            raise
+        latest = daily[-1]
+    return ingest(symbol, latest['close'], latest['time'], 'yahoo_historical_close', prev_close=prev_close)
+
+
+def ensure_quote(symbol):
+    """Fetch an on-demand historical close if no quote has been cached yet."""
+    key = symbol.upper().strip()
+    track(key)
+    with _lock:
+        has = key in _quotes
+    if not has:
+        try:
+            refresh_latest_history(key)
+        except Exception:
+            pass
+    return quote(key)
 
 
 async def history_backup(stop_event: asyncio.Event):

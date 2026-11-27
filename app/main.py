@@ -590,8 +590,11 @@ async def refresh_instruments(user=Depends(current_user)):
     except Exception as exc:
         raise HTTPException(503,f'NSE directory refresh unavailable: {type(exc).__name__}. Saved directory unchanged.') from exc
 @app.get('/api/market/quote/{symbol}')
-def quote(symbol:str,user=Depends(current_user)):
-    try: return market.quote(symbol)
+async def quote(symbol:str,user=Depends(current_user)):
+    try:
+        if market.provider_mode()=='yfinance':
+            return await asyncio.to_thread(yahoo_data.ensure_quote,symbol)
+        return market.quote(symbol)
     except ValueError as e: fail(e)
 @app.get('/api/market/candles/{symbol}')
 def candles(symbol:str,timeframe:str='5m',count:int=220,user=Depends(current_user)):
@@ -630,19 +633,27 @@ def stop_bracket(bracket_id:int,user=Depends(current_user)):
 @app.get('/api/ledger')
 def ledger(user=Depends(current_user)):
     with storage.conn() as c: return storage.rows(c.execute('SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 100',(user['id'],)))
+def _watch_quote(symbol:str):
+    try:
+        if market.provider_mode()=='yfinance':
+            return yahoo_data.ensure_quote(symbol)
+        return market.quote(symbol)
+    except ValueError:
+        return {**market.instrument(symbol),'ltp':None,'stale':True,'unavailable':True}
+
 @app.get('/api/watchlist')
-def watchlist(user=Depends(current_user)):
+async def watchlist(user=Depends(current_user)):
     with storage.conn() as c: symbols=[r['symbol'] for r in c.execute('SELECT symbol FROM watchlists WHERE user_id=? ORDER BY rowid',(user['id'],))]
-    result=[]
-    for symbol in symbols:
-        try: result.append(market.quote(symbol))
-        except ValueError: result.append({**market.instrument(symbol),'ltp':None,'stale':True,'unavailable':True})
-    return result
+    if not symbols: return []
+    if market.provider_mode()=='yfinance':
+        return list(await asyncio.gather(*(asyncio.to_thread(_watch_quote,s) for s in symbols)))
+    return [_watch_quote(s) for s in symbols]
 @app.post('/api/watchlist')
 def watch_add(body:WatchlistChange,user=Depends(current_user)):
     symbol=body.symbol.upper().strip()
     if not market.instrument(symbol): raise HTTPException(400,'Unknown instrument')
     with storage.transaction() as c: c.execute('INSERT OR IGNORE INTO watchlists(user_id,symbol) VALUES(?,?)',(user['id'],symbol))
+    if market.provider_mode()=='yfinance': yahoo_data.track(symbol)
     return {'ok':True}
 @app.delete('/api/watchlist/{symbol}')
 def watch_delete(symbol:str,user=Depends(current_user)):
