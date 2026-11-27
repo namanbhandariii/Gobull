@@ -103,13 +103,13 @@ def load_bars(symbol, day, timeframe):
         if bars and source_record and source_record['source']==source: return bars,source
     if market.provider_mode()=='yfinance':
         yf=yahoo_data._get_yf()
-        # Strict day bounds prevent requesting older dates or storing more than 7 days.
-        start=datetime.combine(d,datetime.min.time(),IST)
-        end=start+timedelta(days=1)
+        # Use period='7d'/'1mo' (Yahoo 1m rejects IST midnight start/end near the 7-day boundary),
+        # then filter strictly to the requested 7-day-eligible IST calendar date `d`.
+        period='7d' if timeframe=='1m' else '1mo'
         try:
-            df=yf.Ticker(yahoo_data.yahoo_key(sym)).history(start=start,end=end,interval=timeframe,auto_adjust=False,prepost=False,timeout=15)
+            df=yf.Ticker(yahoo_data.yahoo_key(sym)).history(period=period,interval=timeframe,auto_adjust=False,prepost=False,timeout=15)
         except Exception as exc:
-            raise ValueError(f'Yahoo history unavailable for this session ({type(exc).__name__}). Try another date or demo mode.') from exc
+            raise ValueError(f'Historical replay data unavailable for {sym} ({type(exc).__name__}). Try another date.') from exc
         incoming=[]
         if df is not None and not df.empty:
             for ts,r in df.iterrows():
