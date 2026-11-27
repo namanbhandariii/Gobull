@@ -114,7 +114,8 @@ def option_chain(underlying):
 # Mode is server-owned, never chosen through an untrusted browser request.
 def provider_mode():
     import os
-    return 'yfinance' if os.getenv('MARKET_DATA_MODE', 'demo').strip().lower() == 'yfinance' else 'demo'
+    default_mode = 'yfinance' if os.getenv('RENDER') else 'demo'
+    return 'yfinance' if os.getenv('MARKET_DATA_MODE', default_mode).strip().lower() == 'yfinance' else 'demo'
 
 _demo_quote = quote
 _demo_candles = candles
