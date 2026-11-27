@@ -100,16 +100,24 @@ def import_csv(payload: bytes | str, source='official NSE EQUITY_L.csv', *, allo
     return status()
 
 
+BUNDLED_CSV = Path(__file__).resolve().parent / 'data' / 'EQUITY_L.csv'
+
+
 def sync_from_nse(timeout=15):
     import httpx
-    with httpx.Client(timeout=timeout, follow_redirects=True,
-                      headers={'User-Agent':'Mozilla/5.0 (compatible; GOBULL research directory/1.0)',
-                               'Accept':'text/csv,text/plain,*/*',
-                               'Referer':'https://www.nseindia.com/'}) as client:
-        response = client.get(SOURCE_URL)
-        response.raise_for_status()
-        data = response.content
-    return import_csv(data, source=SOURCE_URL)
+    try:
+        with httpx.Client(timeout=timeout, follow_redirects=True,
+                          headers={'User-Agent':'Mozilla/5.0 (compatible; GOBULL research directory/1.0)',
+                                   'Accept':'text/csv,text/plain,*/*',
+                                   'Referer':'https://www.nseindia.com/'}) as client:
+            response = client.get(SOURCE_URL)
+            response.raise_for_status()
+            data = response.content
+        return import_csv(data, source=SOURCE_URL)
+    except Exception:
+        if BUNDLED_CSV.exists() and not status()['ready']:
+            return import_csv(BUNDLED_CSV.read_bytes(), source=f'{SOURCE_URL} (bundled snapshot)')
+        raise
 
 
 def status():

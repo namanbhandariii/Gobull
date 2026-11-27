@@ -122,8 +122,21 @@ class _PgConnection:
     def executemany(self,sql:str,seq):
         pg_sql=_translate_sql(sql)
         if not pg_sql: return
+        rows_list=list(seq)
+        if not rows_list: return
+        m=re.match(r'^\s*INSERT\s+INTO\s+([A-Za-z_][A-Za-z0-9_]*\s*\([^)]+\))\s*VALUES\s*\(([^)]+)\)\s*(ON\s+CONFLICT.*)?$',pg_sql,re.IGNORECASE|re.S)
+        if m:
+            head,placeholders,tail=m.group(1),m.group(2),m.group(3) or ''
+            row_tpl='('+placeholders+')'
+            with self._conn.cursor() as cur:
+                for i in range(0,len(rows_list),500):
+                    chunk=rows_list[i:i+500]
+                    flat=[val for r in chunk for val in r]
+                    stmt=f'INSERT INTO {head} VALUES '+','.join([row_tpl]*len(chunk))+(' '+tail if tail else '')
+                    cur.execute(stmt,flat)
+            return
         with self._conn.cursor() as cur:
-            cur.executemany(pg_sql,seq)
+            cur.executemany(pg_sql,rows_list)
     def executescript(self,script:str):
         for stmt in script.split(';'):
             pg_sql=_translate_sql(stmt)
