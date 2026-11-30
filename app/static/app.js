@@ -137,7 +137,77 @@ async function renderBacktests() { const [strats, history] = await Promise.all([
 function backtestHTML(r) { return `<div class="grid four mb16">${card('TOTAL RETURN', pct(r.return_pct), `${INR(r.start_capital, 0)} starting capital`, '↗', pos(r.return_pct))}${card('WIN RATE', `${r.win_rate}%`, `${r.wins} wins · ${r.losses} losses`, '◎')}${card('MAX DRAWDOWN', `${r.max_drawdown_pct}%`, 'Historical simulated peak-to-trough', '◢')}${card('TRADES', r.total_trades, `Profit factor ${r.profit_factor ?? 'N/A'}`, '▥')}</div><section class="panel mb16"><div class="panel-head"><div><h3>Simulated equity curve · ${esc(r.symbol)}</h3><p>Ending capital ${INR(r.end_capital)} · ${esc(r.timeframe)} candles</p></div></div><div class="panel-body equity-box"><canvas id="equity-chart" style="width:100%;height:100%"></canvas></div></section><section class="panel"><div class="panel-head"><h3>Backtest trade log</h3><span class="badge">${r.total_trades} TRADES</span></div>${r.trades.length ? `<div class="table-scroll"><table><thead><tr><th>Entry time</th><th>Exit time</th><th>Qty</th><th>Entry</th><th>Exit</th><th>Net P&L</th><th>Exit reason</th></tr></thead><tbody>${r.trades.slice(-50).reverse().map(t => `<tr><td>${date(t.entry_time)}</td><td>${date(t.exit_time)}</td><td>${t.qty}</td><td>${INR(t.entry)}</td><td>${INR(t.exit)}</td><td class="${pos(t.pnl)}">${signed(t.pnl)}</td><td>${esc(t.reason)}</td></tr>`).join('')}</tbody></table></div>` : empty('No trades triggered', 'Try changing the EMA periods or RSI threshold.')}</section><div class="tagline mt16">${esc(r.assumptions)}</div>` }
 async function renderAutomations() { const s = await api('/strategies'); const enabled = s.filter(x => x.enabled); $('#content').innerHTML = pageHeader('Automation Centre', 'Run virtual strategies on the server while your computer is off.', `<button class="btn primary" id="auto-create">+ Create strategy</button>`) + `<div class="grid three mb16">${card('ACTIVE STRATEGIES', enabled.length, `${s.length} saved total`, '⌁')}${card('EXECUTION MODE', 'Virtual only', 'No broker API connected', '◎')}${card('MONITORING', 'Every 12 sec', 'Checks available candles', '◴')}</div><div class="panel"><div class="panel-head"><div><h3>Automation controls</h3><p>Strategies evaluate completed historical candles, then may create virtual orders.</p></div><span class="badge">PAPER ONLY</span></div><div class="panel-body">${s.length ? s.map(strategyCard).join('') : empty('No automations configured', 'Create a strategy to enable scheduled strategy evaluation.')}</div></div><div class="block-note mt16"><strong>Execution limitations:</strong> Strategy signals are polled every 12 seconds; stop-loss and target apply in backtests, not as continuously managed live automation exits. A strategy may have no trigger for a long time. This is a demo, not a production-grade automated trading service.</div>`; $('#auto-create').onclick = () => navigate('strategies'); attachStrategyActions() }
 async function renderHistory() { const [orders, ledger, a] = await Promise.all([api('/orders'), api('/ledger'), loadAccount()]); $('#content').innerHTML = pageHeader('Order History', 'Review every virtual order, trade fill and simulated wallet movement.', `<button id="new-order" class="btn primary">+ New order</button>`) + `<div class="grid three mb16">${card('TOTAL ORDERS', orders.length, 'Last 200 orders shown', '▥')}${card('FILLED ORDERS', orders.filter(o => o.status === 'FILLED').length, 'Simulation execution history', '◉')}${card('REALISED P&L', signed(a.realized_pnl), 'Booked virtual profit and loss', '↗', pos(a.realized_pnl))}</div><section class="panel mb16"><div class="panel-head"><h3>All orders</h3><span class="badge">${orders.length} RECORDS</span></div>${orderTable(orders)}</section><section class="panel"><div class="panel-head"><h3>Virtual funds ledger</h3></div><div class="table-scroll"><table><thead><tr><th>Date</th><th>Type</th><th>Details</th><th>Amount</th></tr></thead><tbody>${ledger.map(l => `<tr><td>${date(l.created_at)}</td><td>${esc(l.kind.replace('_', ' '))}</td><td>${esc(l.details || '—')}</td><td class="${pos(l.amount)}">${signed(l.amount)}</td></tr>`).join('')}</tbody></table></div></section>`; $('#new-order').onclick = () => navigate('terminal'); attachTradeActions() }
-async function renderBilling() { const plans = await api('/plans'); const selfUp = plans.some(p => p.self_upgrade_enabled); $('#content').innerHTML = pageHeader('Plans & Billing', 'Compare Free and Pro tiers.') + `<div class="grid two">${plans.map(p => `<article class="plan-card ${p.id === 'pro' ? 'featured' : ''}"><span class="badge">${p.id === 'pro' ? 'PRO TIER' : 'FREE TIER'}</span><h3>${esc(p.name)}</h3><div class="plan-price">${INR(p.price, 0)}<small>${p.price ? '/mo' : ' / forever'}</small></div><p class="muted">Paper capital: ${INR(p.capital, 0)}</p><ul class="plan-features">${(p.id === 'pro' ? ['Everything in Free tier', '₹1,00,00,000 (1 Cr) paper balance', 'Unlimited Advanced Backtesting Lab', 'Strategy Automations', '7-Day Historical Market Replay', 'Futures Terminal', 'Sarvam Gemini AI (30 questions/hr)'] : ['Home, Watchlist & Equity Trading', '₹10,00,000 (10L) paper balance', 'Futures Terminal & Trading Journal', 'Market News, Dividends & Community', '2 strategy backtests per month', 'Sarvam Offline Education (5 questions/hr)']).map(x => `<li>${x}</li>`).join('')}</ul>${p.id === state.user.plan ? '<button class="btn secondary w100" disabled>Current plan</button>' : p.id === 'pro' ? (selfUp ? '<button id="upgrade-demo" class="btn primary w100">Unlock Pro</button>' : '<div class="tagline">Contact your administrator to activate Pro on your account.</div>') : '<button class="btn secondary w100" disabled>Free tier</button>'}</article>`).join('')}</div>`; const b = $('#upgrade-demo'); if (b) b.onclick = async () => { try { await post('/subscriptions/demo-upgrade', {}); state.user = await api('/me'); showApp(); toast('Pro unlocked'); renderBilling() } catch (e) { toast(e.message, true) } } }
+async function renderBilling() {
+  const plans = await api('/plans');
+  const uName = state.user?.name || '';
+  const uEmail = state.user?.email || '';
+  const mailBody = `Hello GoBull Team,\n\nPlease activate Pro tier access for my GoBull account.\n\nRegistered Name: ${uName}\nRegistered Email: ${uEmail}\nRequested Plan: Pro (30 Days / Lifetime)\n\nThank you!`;
+  const mailtoHref = `mailto:gobullinfo@gmail.com?subject=${encodeURIComponent('Request for GoBull Pro Tier Access')}&body=${encodeURIComponent(mailBody)}`;
+  const copyText = async (txt, msg) => {
+    try { await navigator.clipboard.writeText(txt); toast(msg); }
+    catch { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast(msg); }
+  };
+  $('#content').innerHTML = pageHeader('Plans & Billing', 'Compare Free and Pro tiers.') + `
+    <div class="grid two">
+      ${plans.map(p => `<article class="plan-card ${p.id === 'pro' ? 'featured' : ''}" ${p.id === 'pro' && state.user.plan !== 'pro' ? 'id="pro-plan-card" style="cursor:pointer"' : ''}>
+        <span class="badge">${p.id === 'pro' ? 'PRO TIER' : 'FREE TIER'}</span>
+        <h3>${esc(p.name)}</h3>
+        <div class="plan-price">${INR(p.price, 0)}<small>${p.price ? '/mo' : ' / forever'}</small></div>
+        <p class="muted">Paper capital: ${INR(p.capital, 0)}</p>
+        <ul class="plan-features">${(p.id === 'pro'
+          ? ['Everything in Free tier', '₹1,00,00,000 (1 Cr) paper balance', 'Unlimited Advanced Backtesting Lab', 'Strategy Automations', '7-Day Historical Market Replay', 'Futures Terminal', 'Sarvam Gemini AI (30 questions/hr)']
+          : ['Home, Watchlist & Equity Trading', '₹10,00,000 (10L) paper balance', 'Futures Terminal & Trading Journal', 'Market News, Dividends & Community', '2 strategy backtests per month', 'Sarvam Offline Education (5 questions/hr)']
+        ).map(x => `<li>${x}</li>`).join('')}</ul>
+        ${p.id === state.user.plan
+          ? '<button class="btn secondary w100" disabled>Current plan</button>'
+          : p.id === 'pro'
+            ? '<button id="request-pro-access" class="btn primary w100">Request Access</button>'
+            : '<button class="btn secondary w100" disabled>Free tier</button>'}
+      </article>`).join('')}
+    </div>
+    <section id="pro-request-panel" class="panel mt16 hidden">
+      <div class="panel-head">
+        <div>
+          <h3>How to Activate Pro Tier (Manual Access)</h3>
+          <p>Send us an email from your registered address and our team will activate Pro on your account.</p>
+        </div>
+        <span class="badge">MANUAL ACTIVATION</span>
+      </div>
+      <div class="panel-body">
+        <div class="setting-box mb16">
+          <h4>Step 1 · Send email to</h4>
+          <p style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px">
+            <strong id="pro-support-email">gobullinfo@gmail.com</strong>
+            <button type="button" id="copy-pro-email" class="btn secondary">Copy Email</button>
+            <a href="${mailtoHref}" class="btn primary">Open Mail App</a>
+          </p>
+        </div>
+        <div class="setting-box mb16">
+          <h4>Step 2 · Ready-to-copy email format</h4>
+          <p class="muted" style="margin:4px 0 8px">Include your registered GoBull name and email so we can upgrade your account from the Admin Dashboard.</p>
+          <textarea id="pro-email-template" class="input" rows="8" readonly style="width:100%;font-family:monospace;font-size:13px;line-height:1.45">${esc(`Subject: Request for GoBull Pro Tier Access\n\n${mailBody}`)}</textarea>
+          <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
+            <button type="button" id="copy-pro-template" class="btn primary">Copy Email Format</button>
+          </div>
+        </div>
+        <div class="tagline">Step 3 · Once we receive your email, we will activate Pro tier on your account from our admin panel (unlocking ₹1 Cr balance, 7-Day Replay, Automations, unlimited Backtesting, and Sarvam AI).</div>
+      </div>
+    </section>`;
+  const reqPanel = $('#pro-request-panel');
+  const openReq = () => {
+    if (!reqPanel) return;
+    reqPanel.classList.remove('hidden');
+    reqPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  const reqBtn = $('#request-pro-access');
+  if (reqBtn) reqBtn.onclick = e => { e.stopPropagation(); openReq(); };
+  const proCard = $('#pro-plan-card');
+  if (proCard) proCard.onclick = () => openReq();
+  const copyEmailBtn = $('#copy-pro-email');
+  if (copyEmailBtn) copyEmailBtn.onclick = () => copyText('gobullinfo@gmail.com', 'Email address copied');
+  const copyTplBtn = $('#copy-pro-template');
+  if (copyTplBtn) copyTplBtn.onclick = () => copyText($('#pro-email-template').value, 'Email format copied');
+}
 async function renderSettings() { $('#content').innerHTML = pageHeader('Account Settings', 'Your simulation account and current application configuration.') + `<div class="grid two"><section class="panel"><div class="panel-head"><h3>Trader profile</h3></div><div class="panel-body"><div class="setting-box"><h4>Name</h4><p>${esc(state.user.name)}</p></div><div class="setting-box"><h4>Email</h4><p>${esc(state.user.email)}</p></div><div class="setting-box"><h4>Access tier</h4><p>${esc(state.user.plan.toUpperCase())} · ${state.user.role === 'admin' ? 'Administrator' : 'Trader'}</p></div><button id="signout-settings" class="btn secondary">Sign out</button></div></section><section class="panel"><div class="panel-head"><h3>Platform safeguards</h3></div><div class="panel-body"><div class="setting-box"><h4>Market data</h4><p>Configurable synthetic demo or personal yfinance research feed. Yahoo data may be delayed, stale or unavailable and is not licensed for public redistribution.</p></div><div class="setting-box"><h4>Execution</h4><p>Entirely simulated backend orders. No connection to a real brokerage or deposit account.</p></div><div class="setting-box"><h4>AI and backtesting</h4><p>Local keyword-based rule parsing, EMA/RSI strategy logic and historical paper simulation. Not an AI recommendation engine.</p></div><div class="setting-box"><h4>Security</h4><p>Password hashes use PBKDF2. Session tokens expire in seven days. Configure HTTPS, backups and stronger deployment controls for any internet-facing deployment.</p></div></div></section></div>`; $('#signout-settings').onclick = async () => { try { await post('/auth/logout', {}) } catch { } logoutLocal() } }
 async function renderAdmin() {
   const [stats, users] = await Promise.all([api('/admin/stats'), api('/admin/users')]);
