@@ -238,6 +238,17 @@ def init_db():
         );
         CREATE INDEX IF NOT EXISTS idx_brackets_active ON brackets(status,symbol);
         CREATE INDEX IF NOT EXISTS idx_brackets_user ON brackets(user_id,id);
+        CREATE TABLE IF NOT EXISTS academy_progress(
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          scenario_id TEXT NOT NULL,
+          explored INTEGER NOT NULL DEFAULT 1,
+          completed INTEGER NOT NULL DEFAULT 0,
+          last_candle INTEGER NOT NULL DEFAULT 0,
+          challenge_answered TEXT,
+          mode TEXT NOT NULL DEFAULT 'guided',
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY(user_id,scenario_id)
+        );
         ''')
         # executescript may auto-commit: future writes still work on c.
         for ddl in (
@@ -358,6 +369,37 @@ def admin_set_user_plan(admin_uid,target_uid,plan,days=None):
                 c.execute('UPDATE accounts SET balance=?,starting_balance=1000000 WHERE user_id=?',(new_bal,target_uid))
         audit(c,admin_uid,'admin_plan_change',f'user={target_uid} plan={plan} days={days}')
         return row(c.execute('SELECT id,email,name,plan,plan_expires_at,role,created_at FROM users WHERE id=?',(target_uid,)))
+
+def academy_get_progress(uid):
+    with conn() as c:
+        return rows(c.execute(
+            'SELECT scenario_id,explored,completed,last_candle,challenge_answered,mode,updated_at '
+            'FROM academy_progress WHERE user_id=? ORDER BY updated_at DESC',
+            (uid,),
+        ))
+
+def academy_save_progress(uid,scenario_id,explored=True,completed=False,last_candle=0,challenge_answered=None,mode='guided'):
+    sid=str(scenario_id or '').strip()[:80]
+    if not sid: raise ValueError('Invalid scenario_id')
+    if mode not in ('guided','observation'): mode='guided'
+    now=int(time.time())
+    with transaction() as c:
+        existing=row(c.execute('SELECT explored,completed,challenge_answered FROM academy_progress WHERE user_id=? AND scenario_id=?',(uid,sid)))
+        exp=1 if (explored or (existing and existing['explored'])) else 0
+        comp=1 if (completed or (existing and existing['completed'])) else 0
+        chal=challenge_answered if challenge_answered is not None else (existing['challenge_answered'] if existing else None)
+        lc=max(0,int(last_candle or 0))
+        if existing:
+            c.execute(
+                'UPDATE academy_progress SET explored=?,completed=?,last_candle=?,challenge_answered=?,mode=?,updated_at=? WHERE user_id=? AND scenario_id=?',
+                (exp,comp,lc,chal,mode,now,uid,sid),
+            )
+        else:
+            c.execute(
+                'INSERT INTO academy_progress(user_id,scenario_id,explored,completed,last_candle,challenge_answered,mode,updated_at) VALUES(?,?,?,?,?,?,?,?)',
+                (uid,sid,exp,comp,lc,chal,mode,now),
+            )
+    return {'scenario_id':sid,'explored':exp,'completed':comp,'last_candle':lc,'challenge_answered':chal,'mode':mode,'updated_at':now}
 
 def revoke(token):
     with transaction() as c: c.execute('DELETE FROM sessions WHERE token_hash=?',(hashlib.sha256(token.encode()).hexdigest(),))

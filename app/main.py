@@ -759,3 +759,30 @@ def admin_stats(user=Depends(current_user)):
     if user['role']!='admin': raise HTTPException(403,'Admin access only')
     with storage.conn() as c:
         return {'users':c.execute('SELECT COUNT(*) FROM users').fetchone()[0], 'orders':c.execute('SELECT COUNT(*) FROM orders').fetchone()[0], 'strategies':c.execute('SELECT COUNT(*) FROM strategies').fetchone()[0], 'automations':c.execute('SELECT COUNT(*) FROM strategies WHERE enabled=1').fetchone()[0], 'recent_audit':storage.rows(c.execute('SELECT action,details,created_at FROM audit ORDER BY id DESC LIMIT 30'))}
+
+class AcademyProgressIn(BaseModel):
+    scenario_id: str = Field(min_length=1,max_length=80)
+    explored: bool = True
+    completed: bool = False
+    last_candle: int = Field(default=0,ge=0,le=10000)
+    challenge_answered: str | None = Field(default=None,max_length=120)
+    mode: Literal['guided','observation'] = 'guided'
+
+@app.get('/api/academy/progress')
+def academy_progress_list(user=Depends(current_user)):
+    return {'items':storage.academy_get_progress(user['id'])}
+
+@app.post('/api/academy/progress')
+def academy_progress_upsert(body:AcademyProgressIn,user=Depends(current_user)):
+    try:
+        item=storage.academy_save_progress(
+            user['id'],
+            body.scenario_id,
+            explored=body.explored,
+            completed=body.completed,
+            last_candle=body.last_candle,
+            challenge_answered=body.challenge_answered,
+            mode=body.mode,
+        )
+        return {'item':item}
+    except ValueError as exc: fail(exc)
