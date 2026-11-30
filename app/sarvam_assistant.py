@@ -169,8 +169,10 @@ _TRADE_ID_RE = re.compile(
 )
 
 
-def user_hourly_limit() -> int:
-    return max(1, min(int(os.getenv("GOBULL_AI_MAX_REQUESTS_PER_USER_HOUR") or 20), 500))
+def user_hourly_limit(plan: str = "pro") -> int:
+    if (plan or "free").lower() != "pro":
+        return max(1, min(int(os.getenv("GOBULL_AI_FREE_REQUESTS_PER_USER_HOUR") or 5), 100))
+    return max(1, min(int(os.getenv("GOBULL_AI_MAX_REQUESTS_PER_USER_HOUR") or 30), 500))
 
 
 def global_daily_limit() -> int:
@@ -181,18 +183,20 @@ def max_input_chars() -> int:
     return max(50, min(int(os.getenv("GOBULL_AI_MAX_INPUT_CHARS") or 500), 2000))
 
 
-def status() -> dict:
+def status(plan: str = "free") -> dict:
     cfg = gemini_provider.config()
-    active = cfg["active"]
+    is_pro = (plan or "free").lower() == "pro"
+    active = cfg["active"] and is_pro
     return {
         "ready": True,
+        "plan": "pro" if is_pro else "free",
         "mode": "gemini_education" if active else "offline_education",
         "mode_label": "Gemini Education" if active else "Offline Education",
         "provider": cfg["provider"] if active else "offline",
         "model": cfg["model"] if active else None,
         "external_ai_enabled": active,
         "read_only": True,
-        "rate_limit_per_hour": user_hourly_limit(),
+        "rate_limit_per_hour": user_hourly_limit("pro" if is_pro else "free"),
         "global_daily_limit": global_daily_limit(),
         "max_input_chars": max_input_chars(),
         "capabilities": [
@@ -361,7 +365,7 @@ def _offline_education_answer(low: str) -> tuple[str, str | None, str]:
     )
 
 
-def ask(uid: int, question: str, trade_id: int | None = None) -> dict:
+def ask(uid: int, question: str, trade_id: int | None = None, *, plan: str = "pro") -> dict:
     """Answer an educational, portfolio, or completed-journal question for uid."""
     q = (question or "").strip()
     limit_chars = max_input_chars()
@@ -427,9 +431,9 @@ def ask(uid: int, question: str, trade_id: int | None = None) -> dict:
             ans, _ = _safe_output(raw_ans)
             return {"intent": "journal_analysis", "mode": "offline_education", "mode_label": "Offline Education", "answer": ans, "data": meta, "disclaimer": DISCLAIMER}
 
-    # Capability 1: General trading education (Gemini when active + within global quota, else Offline Education).
+    # Capability 1: General trading education (Gemini for Pro when active + within global quota, else Offline Education).
     cfg = gemini_provider.config()
-    if cfg["active"]:
+    if cfg["active"] and (plan or "free").lower() == "pro":
         if not storage.check_auth_rate("sarvam_ai_global_day", global_daily_limit(), 86400):
             return {
                 "intent": "trading_education",

@@ -240,6 +240,13 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_brackets_user ON brackets(user_id,id);
         ''')
         # executescript may auto-commit: future writes still work on c.
+        for ddl in (
+            'ALTER TABLE users ADD COLUMN plan_expires_at INTEGER',
+        ):
+            try:
+                c.execute(ddl)
+            except Exception:
+                pass
     # Admin is assigned to the first registrant, not seeded from environment.
     # Existing databases and roles are left unchanged.
     from . import risk_journal
@@ -310,8 +317,47 @@ def issue_session(uid):
 
 def get_user(token):
     if not token: return None
+    now=int(time.time())
     with conn() as c:
-        return row(c.execute('SELECT u.id,u.email,u.name,u.plan,u.role,u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?',(hashlib.sha256(token.encode()).hexdigest(),int(time.time()))))
+        u=row(c.execute('SELECT u.id,u.email,u.name,u.plan,u.plan_expires_at,u.role,u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?',(hashlib.sha256(token.encode()).hexdigest(),now)))
+    if u and u.get('plan')=='pro' and u.get('plan_expires_at') and int(u['plan_expires_at'])<=now:
+        u['plan']='free'
+        u['plan_expired']=True
+    return u
+
+def admin_list_users(q='',limit=100):
+    term='%'+(q or '').strip()[:80].lower()+'%'
+    limit=max(1,min(int(limit),200))
+    with conn() as c:
+        return rows(c.execute('''SELECT u.id,u.email,u.name,u.plan,u.plan_expires_at,u.role,u.created_at,
+            COALESCE(a.balance,0) AS balance,COALESCE(a.starting_balance,1000000) AS starting_balance
+            FROM users u LEFT JOIN accounts a ON a.user_id=u.id
+            WHERE LOWER(u.email) LIKE ? OR LOWER(u.name) LIKE ?
+            ORDER BY u.id DESC LIMIT ?''',(term,term,limit)))
+
+def admin_set_user_plan(admin_uid,target_uid,plan,days=None):
+    if plan not in ('free','pro'):
+        raise ValueError('Plan must be free or pro')
+    expires_at=None
+    if plan=='pro' and days is not None:
+        d=int(days)
+        if d<1 or d>3650: raise ValueError('days must be between 1 and 3650')
+        expires_at=int(time.time())+d*86400
+    with transaction() as c:
+        target=row(c.execute('SELECT id,email,plan FROM users WHERE id=?',(target_uid,)))
+        if not target: raise LookupError('User not found')
+        c.execute('UPDATE users SET plan=?,plan_expires_at=? WHERE id=?',(plan,expires_at,target_uid))
+        acc=row(c.execute('SELECT balance,starting_balance FROM accounts WHERE user_id=?',(target_uid,)))
+        if acc:
+            if plan=='pro' and acc['starting_balance']<10_000_000:
+                delta=10_000_000-acc['starting_balance']
+                c.execute('UPDATE accounts SET balance=balance+?,starting_balance=10000000 WHERE user_id=?',(delta,target_uid))
+            elif plan=='free' and acc['starting_balance']>1_000_000:
+                delta=acc['starting_balance']-1_000_000
+                new_bal=max(0.0,acc['balance']-delta)
+                c.execute('UPDATE accounts SET balance=?,starting_balance=1000000 WHERE user_id=?',(new_bal,target_uid))
+        audit(c,admin_uid,'admin_plan_change',f'user={target_uid} plan={plan} days={days}')
+        return row(c.execute('SELECT id,email,name,plan,plan_expires_at,role,created_at FROM users WHERE id=?',(target_uid,)))
 
 def revoke(token):
     with transaction() as c: c.execute('DELETE FROM sessions WHERE token_hash=?',(hashlib.sha256(token.encode()).hexdigest(),))

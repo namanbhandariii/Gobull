@@ -156,6 +156,10 @@ def current_user(request:Request,authorization:str|None=Header(None)):
     if not user: raise HTTPException(status_code=401,detail='Login required')
     return user
 
+def require_pro(user,feature:str):
+    if user.get('plan')!='pro':
+        raise HTTPException(403,f'{feature} requires a Pro plan. Upgrade to unlock.')
+
 def fail(exc):
     raise HTTPException(status_code=400,detail=str(exc)) from exc
 
@@ -196,7 +200,8 @@ class Toggle(BaseModel):
 @app.post('/api/lab/backtest')
 async def advanced_backtest(body:backtest_lab.Configuration,user=Depends(current_user)):
     if user['plan']!='pro':
-        raise HTTPException(403,'Advanced backtesting requires Pro Demo. Upgrade using Plans & Billing; no real payment is collected.')
+        if not storage.check_auth_rate('free-bt-month-'+str(user['id']),2,30*86400):
+            raise HTTPException(403,'Free tier includes 2 strategy backtests per month. Upgrade to Pro for unlimited backtesting.')
     try:
         def guarded_backtest():
             if not _backtest_slots.acquire(blocking=False):
@@ -276,15 +281,16 @@ class SarvamAsk(BaseModel):
 
 @app.get('/api/sarvam/status')
 def sarvam_status(user=Depends(current_user)):
-    return sarvam_assistant.status()
+    return sarvam_assistant.status(user.get('plan','free'))
 
 @app.post('/api/sarvam/ask')
 def sarvam_ask(body:SarvamAsk,user=Depends(current_user)):
-    limit=sarvam_assistant.user_hourly_limit()
-    if not storage.check_auth_rate(f'sarvam:{user["id"]}',limit,3600):
-        raise HTTPException(429,f'Sarvam assistant rate limit reached ({limit} requests per hour). Please wait before asking again.')
+    plan=user.get('plan','free')
+    limit=sarvam_assistant.user_hourly_limit(plan)
+    if not storage.check_auth_rate(f'sarvam:{plan}:{user["id"]}',limit,3600):
+        raise HTTPException(429,f'Sarvam assistant rate limit reached ({limit} requests per hour for {plan} tier). Please wait before asking again.')
     try:
-        return sarvam_assistant.ask(user['id'],body.question,body.trade_id)
+        return sarvam_assistant.ask(user['id'],body.question,body.trade_id,plan=plan)
     except ValueError as exc:
         fail(exc)
 
@@ -307,36 +313,43 @@ def replay_fail(exc):
 
 @app.get('/api/replay/status')
 def replay_status(user=Depends(current_user)):
+    require_pro(user,'7-Day Market Replay')
     return {'retention_days':replay.RETENTION_DAYS,'oldest_kept_day':replay.oldest_day().isoformat(),
             'today':replay.today_ist().isoformat(),'mode':market.provider_mode(),
             'info':'Seven IST calendar days including today. Replay datasets and sessions expire automatically.'}
 
 @app.get('/api/replay/sessions')
 def replay_sessions(user=Depends(current_user)):
+    require_pro(user,'7-Day Market Replay')
     return replay.list_sessions(user['id'])
 
 @app.post('/api/replay/sessions')
 async def replay_start(body:ReplayCreate,user=Depends(current_user)):
+    require_pro(user,'7-Day Market Replay')
     try: return await asyncio.to_thread(replay.create,user['id'],body.symbol,body.day,body.timeframe)
     except (ValueError,LookupError) as exc: replay_fail(exc)
 
 @app.get('/api/replay/sessions/{sid}')
 def replay_detail(sid:int,user=Depends(current_user)):
+    require_pro(user,'7-Day Market Replay')
     try: return replay.detail(user['id'],sid)
     except (ValueError,LookupError) as exc: replay_fail(exc)
 
 @app.post('/api/replay/sessions/{sid}/orders')
 def replay_order(sid:int,body:ReplayOrder,user=Depends(current_user)):
+    require_pro(user,'7-Day Market Replay')
     try: return replay.submit(user['id'],sid,body.side,body.qty,body.kind,body.limit_price,body.trigger_price)
     except (ValueError,LookupError) as exc: replay_fail(exc)
 
 @app.post('/api/replay/sessions/{sid}/advance')
 def replay_advance(sid:int,body:ReplayAdvance,user=Depends(current_user)):
+    require_pro(user,'7-Day Market Replay')
     try: return replay.advance(user['id'],sid,body.steps)
     except (ValueError,LookupError) as exc: replay_fail(exc)
 
 @app.post('/api/replay/sessions/{sid}/orders/{oid}/cancel')
 def replay_cancel(sid:int,oid:int,user=Depends(current_user)):
+    require_pro(user,'7-Day Market Replay')
     try: return replay.cancel(user['id'],sid,oid)
     except (ValueError,LookupError) as exc: replay_fail(exc)
 
@@ -711,15 +724,36 @@ def backtest_detail(backtest_id:int,user=Depends(current_user)):
     if not b: raise HTTPException(404,'Backtest not found')
     return {'id':b['id'],'strategy_id':b['strategy_id'],**json.loads(b['result_json'])}
 @app.get('/api/plans')
-def plans(): return [{'id':'free','name':'Starter','price':0,'capital':1000000},{'id':'pro','name':'Pro Demo','price':99,'capital':10000000,'note':'Demo only. No payment collected.'}]
+def plans(): return [
+    {'id':'free','name':'Free','price':0,'capital':1000000,'self_upgrade_enabled':not PRODUCTION},
+    {'id':'pro','name':'Pro','price':99,'capital':10000000,'self_upgrade_enabled':not PRODUCTION},
+]
 @app.post('/api/subscriptions/demo-upgrade')
 def demo_upgrade(user=Depends(current_user)):
-    # Upgrades only this isolated demo account; NEVER a real payment verification route.
+    if PRODUCTION:
+        raise HTTPException(403,'Self-service upgrade is disabled in production. Contact an administrator to activate Pro.')
+    # Upgrades only this isolated local/test account; NEVER a real payment verification route.
     with storage.transaction() as c:
         c.execute("UPDATE users SET plan='pro' WHERE id=?",(user['id'],))
         c.execute('UPDATE accounts SET balance=balance+(10000000-starting_balance),starting_balance=10000000 WHERE user_id=?',(user['id'],))
-        storage.audit(c,user['id'],'demo_upgrade','No payment / virtual capital only')
-    return {'ok':True,'message':'Pro Demo unlocked. No payment was taken.'}
+        storage.audit(c,user['id'],'demo_upgrade','Development tier upgrade')
+    return {'ok':True,'message':'Pro unlocked.'}
+
+class AdminPlanUpdate(BaseModel):
+    plan: Literal['free','pro']
+    days: int | None = Field(default=None,ge=1,le=3650)
+
+@app.get('/api/admin/users')
+def admin_users(q:str='',user=Depends(current_user)):
+    if user['role']!='admin': raise HTTPException(403,'Admin access only')
+    return storage.admin_list_users(q)
+
+@app.put('/api/admin/users/{target_uid}/plan')
+def admin_update_plan(target_uid:int,body:AdminPlanUpdate,user=Depends(current_user)):
+    if user['role']!='admin': raise HTTPException(403,'Admin access only')
+    try: return storage.admin_set_user_plan(user['id'],target_uid,body.plan,body.days)
+    except LookupError as exc: raise HTTPException(404,str(exc)) from exc
+    except ValueError as exc: fail(exc)
 @app.get('/api/admin/stats')
 def admin_stats(user=Depends(current_user)):
     if user['role']!='admin': raise HTTPException(403,'Admin access only')

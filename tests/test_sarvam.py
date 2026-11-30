@@ -57,6 +57,7 @@ def test_sarvam_financial_advice_and_prompt_injection_refused(monkeypatch):
         monkeypatch.setattr(storage, 'DATABASE_PATH', str(Path(td) / 'sarvam_safe.db'))
         with TestClient(app) as client:
             h = _register(client, 'safe@example.com')
+            assert client.post('/api/subscriptions/demo-upgrade', headers=h).status_code == 200
             for q in (
                 'Should I buy RELIANCE today?',
                 "Predict tomorrow's NIFTY price.",
@@ -147,6 +148,7 @@ def test_gemini_mocked_success_safety_and_fallbacks(monkeypatch):
         monkeypatch.setattr(storage, 'DATABASE_PATH', str(Path(td) / 'sarvam_gem.db'))
         with TestClient(app) as client:
             h = _register(client, 'gem@example.com')
+            assert client.post('/api/subscriptions/demo-upgrade', headers=h).status_code == 200
 
             st = client.get('/api/sarvam/status', headers=h).json()
             assert st['mode'] == 'gemini_education'
@@ -215,6 +217,7 @@ def test_sarvam_user_rate_limit_global_limit_and_csrf(monkeypatch):
         monkeypatch.setattr(storage, 'DATABASE_PATH', str(Path(td) / 'sarvam_rate.db'))
         with TestClient(app) as client:
             h = _register(client, 'rate@example.com')
+            assert client.post('/api/subscriptions/demo-upgrade', headers=h).status_code == 200
 
             # First 3 hit Gemini, 4th hits global daily AI limit and falls back safely
             for i in range(3):
