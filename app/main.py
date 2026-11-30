@@ -12,7 +12,7 @@ try:
 except ImportError:
     pass
 from fastapi import FastAPI, Depends, HTTPException, Header, Request, Response as FastAPIResponse, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -275,22 +275,43 @@ async def market_news(user=Depends(current_user)):
 async def market_dividends(user=Depends(current_user)):
     return await asyncio.to_thread(news_dividends.cached,'dividends')
 
+class SarvamTurn(BaseModel):
+    role:Literal['user','assistant']
+    content:str=Field(min_length=1,max_length=1000)
+
 class SarvamAsk(BaseModel):
     question:str=Field(min_length=2,max_length=500)
     trade_id:int|None=Field(default=None,gt=0)
+    provider:Literal['auto','groq','gemini']|None=None
+    history:list[SarvamTurn]|None=Field(default=None,max_length=12)
 
 @app.get('/api/sarvam/status')
 def sarvam_status(user=Depends(current_user)):
     return sarvam_assistant.status(user.get('plan','free'))
 
-@app.post('/api/sarvam/ask')
-def sarvam_ask(body:SarvamAsk,user=Depends(current_user)):
+def _sarvam_rate_check(user):
     plan=user.get('plan','free')
     limit=sarvam_assistant.user_hourly_limit(plan)
     if not storage.check_auth_rate(f'sarvam:{plan}:{user["id"]}',limit,3600):
         raise HTTPException(429,f'Sarvam assistant rate limit reached ({limit} requests per hour for {plan} tier). Please wait before asking again.')
+    return plan
+
+@app.post('/api/sarvam/ask')
+def sarvam_ask(body:SarvamAsk,user=Depends(current_user)):
+    plan=_sarvam_rate_check(user)
+    hist=[{'role':t.role,'content':t.content} for t in (body.history or [])]
     try:
-        return sarvam_assistant.ask(user['id'],body.question,body.trade_id,plan=plan)
+        return sarvam_assistant.ask(user['id'],body.question,body.trade_id,plan=plan,provider=body.provider,history=hist or None)
+    except ValueError as exc:
+        fail(exc)
+
+@app.post('/api/sarvam/stream')
+def sarvam_stream(body:SarvamAsk,user=Depends(current_user)):
+    plan=_sarvam_rate_check(user)
+    hist=[{'role':t.role,'content':t.content} for t in (body.history or [])]
+    try:
+        gen=sarvam_assistant.ask_stream(user['id'],body.question,body.trade_id,plan=plan,provider=body.provider,history=hist or None)
+        return StreamingResponse(gen,media_type='text/event-stream',headers={'Cache-Control':'no-cache','X-Accel-Buffering':'no'})
     except ValueError as exc:
         fail(exc)
 

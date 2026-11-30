@@ -6,11 +6,12 @@ and private user records are never transmitted to external AI providers.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections import defaultdict
 from . import risk_journal, storage
-from .ai_providers import gemini_provider
+from .ai_providers import gemini_provider, groq_provider
 
 DISCLAIMER = (
     "GoBull Sarvam provides general trading education and explanations of virtual "
@@ -183,17 +184,60 @@ def max_input_chars() -> int:
     return max(50, min(int(os.getenv("GOBULL_AI_MAX_INPUT_CHARS") or 500), 2000))
 
 
+def _available_external_providers() -> list[dict]:
+    out = []
+    g_cfg = groq_provider.config()
+    if g_cfg["enabled"] and g_cfg["has_key"]:
+        out.append({"id": "groq", "label": "Groq · GPT-OSS-120B", "model": g_cfg["model"]})
+    gem_cfg = gemini_provider.config()
+    if gem_cfg["enabled"] and gem_cfg["has_key"]:
+        out.append({"id": "gemini", "label": "Gemini Education", "model": gem_cfg["model"]})
+    return out
+
+
+def _select_provider(requested_provider: str | None = None) -> tuple[str | None, dict | None]:
+    req = (requested_provider or "").strip().lower()
+    g_cfg = groq_provider.config()
+    gem_cfg = gemini_provider.config()
+    if req == "groq" and g_cfg["enabled"] and g_cfg["has_key"]:
+        return "groq", g_cfg
+    if req == "gemini" and gem_cfg["enabled"] and gem_cfg["has_key"]:
+        return "gemini", gem_cfg
+
+    env_prov = (os.getenv("GOBULL_AI_PROVIDER") or "offline").strip().lower()
+    if env_prov == "groq" and g_cfg["active"]:
+        return "groq", g_cfg
+    if env_prov == "gemini" and gem_cfg["active"]:
+        return "gemini", gem_cfg
+    if env_prov == "auto":
+        if g_cfg["enabled"] and g_cfg["has_key"]:
+            return "groq", g_cfg
+        if gem_cfg["enabled"] and gem_cfg["has_key"]:
+            return "gemini", gem_cfg
+    return None, None
+
+
 def status(plan: str = "free") -> dict:
-    cfg = gemini_provider.config()
     is_pro = (plan or "free").lower() == "pro"
-    active = cfg["active"] and is_pro
+    sel_id, sel_cfg = _select_provider()
+    active = bool(sel_id and sel_cfg and is_pro)
+    if active and sel_id == "groq":
+        mode = "groq_education"
+        mode_label = "Groq Education (GPT-OSS-120B)"
+    elif active and sel_id == "gemini":
+        mode = "gemini_education"
+        mode_label = "Gemini Education"
+    else:
+        mode = "offline_education"
+        mode_label = "Offline Education"
     return {
         "ready": True,
         "plan": "pro" if is_pro else "free",
-        "mode": "gemini_education" if active else "offline_education",
-        "mode_label": "Gemini Education" if active else "Offline Education",
-        "provider": cfg["provider"] if active else "offline",
-        "model": cfg["model"] if active else None,
+        "mode": mode,
+        "mode_label": mode_label,
+        "provider": sel_id if active else "offline",
+        "model": sel_cfg["model"] if active else None,
+        "available_providers": _available_external_providers() if is_pro else [],
         "external_ai_enabled": active,
         "read_only": True,
         "rate_limit_per_hour": user_hourly_limit("pro" if is_pro else "free"),
@@ -213,7 +257,7 @@ def status(plan: str = "free") -> dict:
 def _safe_output(text: str, *, from_external: bool = False) -> tuple[str, bool]:
     """Layer 3 output guard against secrets or disallowed actionable recommendations."""
     lower = text.lower()
-    forbidden_secrets = ("password_hash", "token_hash", "admin_bootstrap_key", "sarvam_api_key", "gemini_api_key", "aiza")
+    forbidden_secrets = ("password_hash", "token_hash", "admin_bootstrap_key", "sarvam_api_key", "gemini_api_key", "groq_api_key", "aiza", "gsk_")
     if any(p in lower for p in forbidden_secrets):
         return "I cannot display internal credentials, configuration secrets, or private system records.", False
     if from_external and _UNSAFE_MODEL_OUTPUT_RE.search(text):
@@ -365,7 +409,15 @@ def _offline_education_answer(low: str) -> tuple[str, str | None, str]:
     )
 
 
-def ask(uid: int, question: str, trade_id: int | None = None, *, plan: str = "pro") -> dict:
+def ask(
+    uid: int,
+    question: str,
+    trade_id: int | None = None,
+    *,
+    plan: str = "pro",
+    provider: str | None = None,
+    history: list[dict[str, str]] | None = None,
+) -> dict:
     """Answer an educational, portfolio, or completed-journal question for uid."""
     q = (question or "").strip()
     limit_chars = max_input_chars()
@@ -431,9 +483,9 @@ def ask(uid: int, question: str, trade_id: int | None = None, *, plan: str = "pr
             ans, _ = _safe_output(raw_ans)
             return {"intent": "journal_analysis", "mode": "offline_education", "mode_label": "Offline Education", "answer": ans, "data": meta, "disclaimer": DISCLAIMER}
 
-    # Capability 1: General trading education (Gemini for Pro when active + within global quota, else Offline Education).
-    cfg = gemini_provider.config()
-    if cfg["active"] and (plan or "free").lower() == "pro":
+    # Capability 1: General trading education (Groq / Gemini for Pro when active + within global quota, else Offline Education).
+    sel_id, _ = _select_provider(provider)
+    if sel_id and (plan or "free").lower() == "pro":
         if not storage.check_auth_rate("sarvam_ai_global_day", global_daily_limit(), 86400):
             return {
                 "intent": "trading_education",
@@ -444,7 +496,14 @@ def ask(uid: int, question: str, trade_id: int | None = None, *, plan: str = "pr
                 "disclaimer": DISCLAIMER,
             }
         try:
-            raw_text, model_name = gemini_provider.generate_educational_answer(q)
+            if sel_id == "groq":
+                raw_text, model_name = groq_provider.generate_educational_answer(q, history=history)
+                mode_key = "groq_education"
+                mode_lbl = "Groq Education (GPT-OSS-120B)"
+            else:
+                raw_text, model_name = gemini_provider.generate_educational_answer(q)
+                mode_key = "gemini_education"
+                mode_lbl = "Gemini Education"
             ans, ok = _safe_output(raw_text, from_external=True)
             if not ok:
                 return {
@@ -456,13 +515,14 @@ def ask(uid: int, question: str, trade_id: int | None = None, *, plan: str = "pr
                 }
             return {
                 "intent": "trading_education",
-                "mode": "gemini_education",
-                "mode_label": "Gemini Education",
+                "mode": mode_key,
+                "mode_label": mode_lbl,
+                "provider": sel_id,
                 "model": model_name,
                 "answer": ans,
                 "disclaimer": DISCLAIMER,
             }
-        except gemini_provider.ProviderQuotaExceeded:
+        except (gemini_provider.ProviderQuotaExceeded, groq_provider.ProviderQuotaExceeded):
             return {
                 "intent": "trading_education",
                 "mode": "offline_education",
@@ -471,7 +531,7 @@ def ask(uid: int, question: str, trade_id: int | None = None, *, plan: str = "pr
                 "answer": QUOTA_UNAVAILABLE_MSG,
                 "disclaimer": DISCLAIMER,
             }
-        except gemini_provider.ProviderUnavailable:
+        except (gemini_provider.ProviderUnavailable, groq_provider.ProviderUnavailable):
             # Graceful fallback to built-in offline educational KB.
             pass
 
@@ -487,3 +547,74 @@ def ask(uid: int, question: str, trade_id: int | None = None, *, plan: str = "pr
     if topic:
         out["topic"] = topic
     return out
+
+
+def ask_stream(
+    uid: int,
+    question: str,
+    trade_id: int | None = None,
+    *,
+    plan: str = "pro",
+    provider: str | None = None,
+    history: list[dict[str, str]] | None = None,
+):
+    """Yield SSE lines ('data: ...\\n\\n') for Sarvam streaming responses."""
+    def _sse(obj: dict) -> str:
+        return f"data: {json.dumps(obj)}\n\n"
+
+    q = (question or "").strip()
+    limit_chars = max_input_chars()
+    if len(q) < 2 or len(q) > limit_chars:
+        raise ValueError(f"Question must be between 2 and {limit_chars} characters")
+    if trade_id is not None and (type(trade_id) is not int or trade_id <= 0):
+        raise ValueError("trade_id must be a positive integer")
+
+    low = q.lower()
+    is_deterministic = (
+        bool(_SECRET_OR_CROSS_USER_RE.search(q))
+        or bool(_ADVICE_ACTION_RE.search(q))
+        or trade_id is not None
+        or bool(_TRADE_ID_RE.search(q) and any(w in low for w in ("trade", "journal", "explain", "review", "why", "lose", "loss", "profit", "#")))
+        or any(k in low for k in ("portfolio", "my account", "my balance", "my funds", "my margin", "my position", "open position", "holdings", "wallet"))
+        or (any(k in low for k in ("my trade", "my completed", "analyse my trade", "analyze my trade", "review my trade", "my journal", "my win rate", "completed trades", "lose money", "why did my")) and not ("what is" in low and "journal" in low))
+    )
+
+    sel_id, _ = _select_provider(provider)
+    if not is_deterministic and sel_id == "groq" and (plan or "free").lower() == "pro":
+        if not storage.check_auth_rate("sarvam_ai_global_day", global_daily_limit(), 86400):
+            yield _sse({"type": "meta", "mode": "offline_education", "mode_label": "Offline Education", "disclaimer": DISCLAIMER})
+            yield _sse({"type": "delta", "text": QUOTA_UNAVAILABLE_MSG})
+            yield _sse({"type": "done", "mode": "offline_education", "mode_label": "Offline Education"})
+            return
+        try:
+            chunks, model_name = groq_provider.stream_educational_answer(q, history=history)
+            yield _sse({
+                "type": "meta",
+                "mode": "groq_education",
+                "mode_label": "Groq Education (GPT-OSS-120B)",
+                "provider": "groq",
+                "model": model_name,
+                "disclaimer": DISCLAIMER,
+            })
+            acc = []
+            for piece in chunks:
+                acc.append(piece)
+                yield _sse({"type": "delta", "text": piece})
+            full_text = "".join(acc).strip()
+            safe_ans, ok = _safe_output(full_text, from_external=True)
+            if not ok:
+                yield _sse({"type": "replace", "text": safe_ans, "mode": "offline_education", "mode_label": "Offline Education"})
+            yield _sse({"type": "done", "mode": "groq_education" if ok else "offline_education", "mode_label": "Groq Education (GPT-OSS-120B)" if ok else "Offline Education", "model": model_name})
+            return
+        except groq_provider.ProviderQuotaExceeded:
+            yield _sse({"type": "meta", "mode": "offline_education", "mode_label": "Offline Education", "disclaimer": DISCLAIMER})
+            yield _sse({"type": "delta", "text": QUOTA_UNAVAILABLE_MSG})
+            yield _sse({"type": "done", "mode": "offline_education", "mode_label": "Offline Education"})
+            return
+        except groq_provider.ProviderUnavailable:
+            pass
+
+    res = ask(uid, q, trade_id, plan=plan, provider=provider, history=history)
+    yield _sse({"type": "meta", "mode": res["mode"], "mode_label": res["mode_label"], "model": res.get("model"), "disclaimer": res["disclaimer"]})
+    yield _sse({"type": "delta", "text": res["answer"]})
+    yield _sse({"type": "done", "mode": res["mode"], "mode_label": res["mode_label"], "model": res.get("model")})

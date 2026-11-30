@@ -3,7 +3,7 @@ import tempfile
 from pathlib import Path
 from fastapi.testclient import TestClient
 from app import sarvam_assistant, storage
-from app.ai_providers import gemini_provider
+from app.ai_providers import gemini_provider, groq_provider
 from app.main import app
 
 
@@ -240,3 +240,45 @@ def test_sarvam_user_rate_limit_global_limit_and_csrf(monkeypatch):
             assert client.post('/api/sarvam/ask', headers=browser, json={'question': 'What is RSI?'}).status_code == 403
             csrf = client.cookies.get('gb_csrf')
             assert client.post('/api/sarvam/ask', headers={**browser, 'X-GB-CSRF': csrf}, json={'question': 'What is RSI?'}).status_code == 200
+
+
+def test_groq_provider_streaming_history_and_safety(monkeypatch):
+    monkeypatch.setenv('GOBULL_AI_PROVIDER', 'groq')
+    monkeypatch.setenv('GOBULL_AI_ENABLED', 'true')
+    monkeypatch.setenv('GROQ_API_KEY', 'gsk_mock_test_key_never_leaked')
+
+    seen = []
+
+    def fake_stream(q, history=None):
+        seen.append((q, history))
+        return iter(['RSI measures ', 'momentum between 0 and 100.']), groq_provider.DEFAULT_MODEL
+
+    monkeypatch.setattr(groq_provider, 'stream_educational_answer', fake_stream)
+
+    with tempfile.TemporaryDirectory() as td:
+        monkeypatch.setattr(storage, 'DATABASE_PATH', str(Path(td) / 'sarvam_groq.db'))
+        with TestClient(app) as client:
+            h = _register(client, 'groq@example.com')
+            assert client.post('/api/subscriptions/demo-upgrade', headers=h).status_code == 200
+
+            st = client.get('/api/sarvam/status', headers=h).json()
+            assert st['mode'] == 'groq_education'
+            assert st['provider'] == 'groq'
+            assert st['model'] == 'openai/gpt-oss-120b'
+
+            r = client.post('/api/sarvam/ask', headers=h, json={
+                'question': 'What is RSI?',
+                'history': [{'role': 'user', 'content': 'Hi'}, {'role': 'assistant', 'content': 'Hello'}],
+            })
+            assert r.status_code == 200
+            assert r.json()['mode'] == 'groq_education'
+            assert r.json()['model'] == 'openai/gpt-oss-120b'
+            assert 'momentum between 0 and 100' in r.json()['answer']
+            assert seen[-1][1] == [{'role': 'user', 'content': 'Hi'}, {'role': 'assistant', 'content': 'Hello'}]
+
+            rs = client.post('/api/sarvam/stream', headers=h, json={'question': 'What is MACD?'})
+            assert rs.status_code == 200
+            body = rs.text
+            assert 'groq_education' in body
+            assert 'RSI measures ' in body
+            assert 'gsk_mock_test_key' not in body

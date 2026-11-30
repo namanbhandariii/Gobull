@@ -31,12 +31,17 @@ async function gbSarvam() {
   };
   try { info = await api('/sarvam/status'); } catch { }
 
-  $('#content').innerHTML = `${gbHeader('Sarvam Assistant', 'Trading education & read-only simulator record explainer')}<section class="gb-chat gb-sarvam-shell"><div class="gb-sarvam-meta"><span class="gb-sarvam-mode" id="gb-sarvam-mode">✦ ${esc(info.mode_label)}</span><span class="muted small">Read-only · No external AI key required</span></div><div class="gb-sarvam-disclaimer" id="gb-sarvam-disclaimer"><strong>Important Disclosure:</strong> ${esc(info.disclaimer)}</div><div class="gb-sarvam-history" id="gb-chat-messages" aria-live="polite"></div><div class="gb-sarvam-shortcuts"><button type="button" class="accent" data-gb-question="Analyse my virtual portfolio">Analyse my virtual portfolio</button><button type="button" class="accent" data-gb-question="Analyse my completed trades">Analyse my completed trades</button><button type="button" data-gb-question="What is RSI?">What is RSI?</button><button type="button" data-gb-question="What is futures margin?">What is futures margin?</button><button type="button" data-gb-question="Explain stop-loss and risk-reward">Stop-loss &amp; risk-reward</button></div><form id="gb-chat-form" class="gb-sarvam-form"><input id="gb-chat-input" minlength="2" maxlength="500" autocomplete="off" placeholder="Ask about RSI, EMA, futures margin, or your virtual portfolio/journal…" aria-label="Ask Sarvam"><button type="submit" class="btn primary" id="gb-chat-send">Send ➤</button></form><div class="gb-sarvam-input-notice">${esc(info.input_notice || 'Educational use only. No real-market trading advice.')}</div></section>`;
+  const providers = Array.isArray(info.available_providers) ? info.available_providers : [];
+  const provSelect = providers.length > 1
+    ? `<select id="gb-sarvam-provider" class="select-sm" aria-label="AI model provider"><option value="auto">Auto (${esc(info.provider || 'groq')})</option>${providers.map(p => `<option value="${esc(p.id)}" ${p.id === info.provider ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>`
+    : '';
+  $('#content').innerHTML = `${gbHeader('Sarvam Assistant', 'Trading education & read-only simulator record explainer')}<section class="gb-chat gb-sarvam-shell"><div class="gb-sarvam-meta"><span class="gb-sarvam-mode" id="gb-sarvam-mode">✦ ${esc(info.mode_label)}</span>${provSelect}<span class="muted small">Read-only · Educational use</span></div><div class="gb-sarvam-disclaimer" id="gb-sarvam-disclaimer"><strong>Important Disclosure:</strong> ${esc(info.disclaimer)}</div><div class="gb-sarvam-history" id="gb-chat-messages" aria-live="polite"></div><div class="gb-sarvam-shortcuts"><button type="button" class="accent" data-gb-question="Analyse my virtual portfolio">Analyse my virtual portfolio</button><button type="button" class="accent" data-gb-question="Analyse my completed trades">Analyse my completed trades</button><button type="button" data-gb-question="What is RSI?">What is RSI?</button><button type="button" data-gb-question="What is futures margin?">What is futures margin?</button><button type="button" data-gb-question="Explain stop-loss and risk-reward">Stop-loss &amp; risk-reward</button></div><form id="gb-chat-form" class="gb-sarvam-form"><input id="gb-chat-input" minlength="2" maxlength="500" autocomplete="off" placeholder="Ask about RSI, EMA, futures margin, or your virtual portfolio/journal…" aria-label="Ask Sarvam"><button type="submit" class="btn primary" id="gb-chat-send">Send ➤</button></form><div class="gb-sarvam-input-notice">${esc(info.input_notice || 'Educational use only. No real-market trading advice.')}</div></section>`;
 
   const box = $('#gb-chat-messages');
   const input = $('#gb-chat-input');
   const sendBtn = $('#gb-chat-send');
   const modeEl = $('#gb-sarvam-mode');
+  const history = [];
   let busy = false;
 
   const appendBubble = (text, cls = '') => {
@@ -64,10 +69,68 @@ async function gbSarvam() {
     appendBubble(clean, 'mine');
     input.value = '';
     const loading = appendBubble('Analysing…');
+    const selectedProv = $('#gb-sarvam-provider')?.value || null;
+    const payload = {
+      question: clean,
+      ...(selectedProv && selectedProv !== 'auto' ? { provider: selectedProv } : {}),
+      ...(history.length ? { history: history.slice(-6) } : {}),
+    };
     try {
-      const res = await post('/sarvam/ask', { question: clean });
-      loading.textContent = res.answer || 'No response received.';
-      if (modeEl && res.mode_label) modeEl.textContent = '✦ ' + res.mode_label;
+      const csrf = (document.cookie.match(/(?:^|; )gb_csrf=([^;]+)/) || [])[1] || '';
+      const resp = await fetch('/api/sarvam/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-GB-CSRF': decodeURIComponent(csrf) },
+        body: JSON.stringify(payload),
+      });
+      if (!resp.ok) {
+        let errBody = {};
+        try { errBody = await resp.json(); } catch { }
+        throw new Error(typeof errBody.detail === 'string' ? errBody.detail : 'Could not reach Sarvam assistant.');
+      }
+      let finalAnswer = '';
+      if (resp.body && resp.body.getReader) {
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+        loading.textContent = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop() || '';
+          for (const part of parts) {
+            for (const line of part.split('\n')) {
+              if (!line.startsWith('data:')) continue;
+              let ev;
+              try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+              if (ev.type === 'meta' && modeEl && ev.mode_label) {
+                modeEl.textContent = '✦ ' + ev.mode_label;
+              } else if (ev.type === 'delta' && ev.text) {
+                finalAnswer += ev.text;
+                loading.textContent = finalAnswer;
+                box.scrollTop = box.scrollHeight;
+              } else if (ev.type === 'replace' && ev.text) {
+                finalAnswer = ev.text;
+                loading.textContent = finalAnswer;
+                if (modeEl && ev.mode_label) modeEl.textContent = '✦ ' + ev.mode_label;
+              } else if (ev.type === 'done' && modeEl && ev.mode_label) {
+                modeEl.textContent = '✦ ' + ev.mode_label;
+              }
+            }
+          }
+        }
+      } else {
+        const res = await post('/sarvam/ask', payload);
+        finalAnswer = res.answer || 'No response received.';
+        loading.textContent = finalAnswer;
+        if (modeEl && res.mode_label) modeEl.textContent = '✦ ' + res.mode_label;
+      }
+      if (!finalAnswer) loading.textContent = 'No response received.';
+      else {
+        history.push({ role: 'user', content: clean });
+        history.push({ role: 'assistant', content: finalAnswer.slice(0, 950) });
+      }
     } catch (err) {
       loading.className = 'gb-sarvam-bubble error';
       loading.textContent = err.message || 'Could not reach Sarvam assistant.';
