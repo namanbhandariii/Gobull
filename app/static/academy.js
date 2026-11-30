@@ -376,30 +376,44 @@
   function updateOHLCBar(candle, idx) {
     const bar = $('#ac-ohlc-bar');
     if (!bar || !candle) return;
+    const s = window.ACADEMY_REGISTRY.getById(acState.scenarioId);
     const ind = acState.indicators;
+    const IND_COLORS = {
+      EMA9: '#26d7aa', EMA21: '#f6c77c', EMA50: '#5b8cff', EMA200: '#d69eff',
+      SMA20: '#4fc3f7', SMA50: '#ff8a65', BB: '#5b8cff', VWAP: '#ffd54f',
+      RSI: '#8ba9ff', MACD: '#26d7aa',
+    };
     const vals = [];
     for (const key of acState.enabledIndicators) {
+      const col = IND_COLORS[key] || '#3ce1bd';
       if (key === 'RSI') {
         const v = ind.RSI?.[idx];
-        vals.push(`RSI(14): ${v == null ? 'Warming up' : v.toFixed(1)}`);
+        vals.push(`<span class="ac-ind-pill"><i style="background:${col}"></i>RSI(14) <b>${v == null ? 'Warming up' : v.toFixed(1)}</b></span>`);
       } else if (key === 'MACD') {
         const v = ind.MACD?.macd?.[idx];
-        vals.push(`MACD: ${v == null ? 'Warming up' : v.toFixed(2)}`);
+        vals.push(`<span class="ac-ind-pill"><i style="background:${col}"></i>MACD <b>${v == null ? 'Warming up' : v.toFixed(2)}</b></span>`);
       } else if (key === 'BB') {
         const u = ind.BB?.upper?.[idx], l = ind.BB?.lower?.[idx];
-        vals.push(`BB: ${u == null ? 'Warming up' : `${l.toFixed(1)}–${u.toFixed(1)}`}`);
+        vals.push(`<span class="ac-ind-pill"><i style="background:${col}"></i>BB <b>${u == null ? 'Warming up' : `${l.toFixed(1)}–${u.toFixed(1)}`}</b></span>`);
       } else {
         const v = ind[key]?.[idx];
-        vals.push(`${key}: ${v == null ? 'Warming up' : v.toFixed(2)}`);
+        vals.push(`<span class="ac-ind-pill"><i style="background:${col}"></i>${key} <b>${v == null ? 'Warming up' : v.toFixed(2)}</b></span>`);
       }
     }
+    const chg = candle.close - candle.open;
+    const chgPct = candle.open ? (chg / candle.open) * 100 : 0;
+    const cls = chg >= 0 ? 'positive' : 'negative';
     bar.innerHTML = `
-      <span>O <strong>${candle.open.toFixed(2)}</strong></span>
-      <span>H <strong>${candle.high.toFixed(2)}</strong></span>
-      <span>L <strong>${candle.low.toFixed(2)}</strong></span>
-      <span class="${candle.close >= candle.open ? 'positive' : 'negative'}">C <strong>${candle.close.toFixed(2)}</strong></span>
-      <span>V <strong>${candle.volume.toLocaleString('en-IN')}</strong></span>
-      ${vals.length ? `<span class="ac-ind-readout">${esc(vals.join(' · '))}</span>` : ''}
+      <span class="ac-hud-sym">${esc(s?.title || 'SIM')} · ${esc(acState.timeframe.toUpperCase())}</span>
+      <span class="ac-hud-ohlc">
+        <span>O <b class="${cls}">${candle.open.toFixed(2)}</b></span>
+        <span>H <b class="${cls}">${candle.high.toFixed(2)}</b></span>
+        <span>L <b class="${cls}">${candle.low.toFixed(2)}</b></span>
+        <span>C <b class="${cls}">${candle.close.toFixed(2)}</b></span>
+        <span class="${cls}">(${chg >= 0 ? '+' : ''}${chgPct.toFixed(2)}%)</span>
+        <span>Vol <b>${candle.volume.toLocaleString('en-IN')}</b></span>
+      </span>
+      ${vals.length ? `<div class="ac-ind-readout">${vals.join('')}</div>` : ''}
     `;
   }
 
@@ -497,23 +511,26 @@
             <button type="button" class="ac-mode-btn ${!isGuided ? 'active' : ''}" data-ac-mode="observation">Observation</button>
           </div>
           <button type="button" class="btn btn-sm ${acState.showAnnotations && isGuided ? 'primary' : 'secondary'}" id="ac-toggle-ann">${acState.showAnnotations ? 'Annotations: ON' : 'Annotations: OFF'}</button>
-          <select id="ac-tf" class="select-sm" aria-label="Timeframe">
-            ${window.AcademyEngine.TIMEFRAMES.map(tf => `<option value="${tf.id}" ${tf.id === acState.timeframe ? 'selected' : ''}>${tf.label}</option>`).join('')}
-          </select>
         </div>
       </div>
 
       <div class="ac-terminal-grid">
         <div class="ac-chart-col">
-          <section class="panel ac-chart-panel">
-            <div class="ac-ohlc-bar" id="ac-ohlc-bar"></div>
-            <div class="ac-canvas-wrap">
-              <canvas id="ac-canvas"></canvas>
-              <div class="ac-zoom-tools">
+          <section class="panel ac-chart-panel" id="ac-sim-stage">
+            <div class="ac-tv-toolbar">
+              <div class="ac-tf-pills" role="group" aria-label="Timeframe">
+                ${window.AcademyEngine.TIMEFRAMES.map(tf => `<button type="button" class="ac-tf-btn ${tf.id === acState.timeframe ? 'active' : ''}" data-ac-tf="${tf.id}">${tf.label}</button>`).join('')}
+              </div>
+              <div class="ac-tv-tools">
                 <button type="button" class="btn btn-sm secondary" id="ac-zoom-in" title="Zoom in">+</button>
                 <button type="button" class="btn btn-sm secondary" id="ac-zoom-out" title="Zoom out">−</button>
-                <button type="button" class="btn btn-sm secondary" id="ac-zoom-reset" title="Reset view">Reset</button>
+                <button type="button" class="btn btn-sm secondary" id="ac-zoom-reset" title="Reset view">Fit</button>
+                <button type="button" class="btn btn-sm primary" id="ac-fullscreen" title="Full Screen Preview">⛶ Full Screen</button>
               </div>
+            </div>
+            <div class="ac-canvas-wrap">
+              <div class="ac-ohlc-bar" id="ac-ohlc-bar"></div>
+              <canvas id="ac-canvas"></canvas>
             </div>
 
             <div class="ac-playback-bar">
@@ -642,11 +659,48 @@
       acState.chart.setState({ visibleCount: acState.cursor });
       updateGuidanceUI();
     };
-    $('#ac-tf').onchange = (e) => {
-      stopPlayback();
-      applyTimeframe(e.target.value, false);
-      updateGuidanceUI();
+    $$('[data-ac-tf]').forEach(b => {
+      b.onclick = () => {
+        stopPlayback();
+        $$('[data-ac-tf]').forEach(x => x.classList.toggle('active', x === b));
+        applyTimeframe(b.dataset.acTf, false);
+        updateGuidanceUI();
+      };
+    });
+    const stage = $('#ac-sim-stage');
+    const fsBtn = $('#ac-fullscreen');
+    const syncFsLabel = () => {
+      const active = document.fullscreenElement === stage || stage?.classList.contains('ac-fullscreen-active');
+      if (fsBtn) fsBtn.textContent = active ? '✕ Exit Full Screen' : '⛶ Full Screen';
+      if (acState.chart) acState.chart.scheduleDraw();
     };
+    if (fsBtn && stage) {
+      fsBtn.onclick = async () => {
+        const isFs = document.fullscreenElement === stage || stage.classList.contains('ac-fullscreen-active');
+        if (!isFs) {
+          stage.classList.add('ac-fullscreen-active');
+          if (stage.requestFullscreen) {
+            try { await stage.requestFullscreen(); } catch { /* CSS fullscreen active */ }
+          }
+        } else {
+          stage.classList.remove('ac-fullscreen-active');
+          if (document.fullscreenElement && document.exitFullscreen) {
+            try { await document.exitFullscreen(); } catch { }
+          }
+        }
+        syncFsLabel();
+      };
+      document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement) stage.classList.remove('ac-fullscreen-active');
+        syncFsLabel();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && stage.classList.contains('ac-fullscreen-active')) {
+          stage.classList.remove('ac-fullscreen-active');
+          syncFsLabel();
+        }
+      });
+    }
     $('#ac-toggle-ann').onclick = () => {
       acState.showAnnotations = !acState.showAnnotations;
       $('#ac-toggle-ann').textContent = acState.showAnnotations ? 'Annotations: ON' : 'Annotations: OFF';
