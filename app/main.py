@@ -146,6 +146,11 @@ async def security_middleware(request:Request,call_next):
     if path.startswith('/api/auth/') or path.startswith('/api/account') or path.startswith('/api/admin/') or path=='/api/me':
         response.headers['Cache-Control']='no-store'
     elif path.startswith('/static/'):
+        if path.endswith(('.png','.ico','.svg','.webp')):
+            response.headers['Cache-Control']='public, max-age=86400'
+        else:
+            response.headers['Cache-Control']='public, max-age=300, stale-while-revalidate=86400'
+    elif path.startswith('/static/'):
         response.headers['Cache-Control']='public, max-age=300'
     if PRODUCTION: response.headers['Strict-Transport-Security']='max-age=31536000; includeSubDomains'
     return response
@@ -506,9 +511,12 @@ async def market_socket(ws:WebSocket):
         previous={}
         while True:
             updates=[]
-            for symbol in list(symbols):
-                try: q=await asyncio.to_thread(market.quote,symbol)
-                except ValueError: continue
+            async def _fetch_q(sym):
+                try: return sym, await asyncio.to_thread(market.quote, sym)
+                except ValueError: return sym, None
+            results=await asyncio.gather(*(_fetch_q(s) for s in list(symbols)))
+            for symbol, q in results:
+                if q is None: continue
                 signature=(q.get('ltp'),q.get('as_of'),q.get('stale'))
                 if previous.get(symbol)!=signature:
                     updates.append(q); previous[symbol]=signature
@@ -592,11 +600,16 @@ def logout(request:Request,response:FastAPIResponse,authorization:str|None=Heade
 @app.get('/api/me')
 def me(user=Depends(current_user)): return user
 @app.get('/api/market/overview')
-def overview(user=Depends(current_user)):
+async def overview(user=Depends(current_user)):
     def safe(symbol):
         try: return market.quote(symbol)
-        except ValueError: return {**market.instrument(symbol), 'ltp':None, 'change':None, 'change_pct':None, 'stale':True, 'unavailable':True}
-    return {'indices':[safe(x) for x in ('NIFTY50','BANKNIFTY','SENSEX')],'movers':[safe(x) for x in ('RELIANCE','TCS','INFY','HDFCBANK','ICICIBANK','SBIN')],'simulated':market.provider_mode()=='demo','mode':market.provider_mode()}
+        except ValueError:
+            inst=market.instrument(symbol) or {'symbol':symbol,'name':symbol,'exchange':'NSE','type':'EQUITY','lot_size':1}
+            return {**inst, 'ltp':None, 'change':None, 'change_pct':None, 'stale':True, 'unavailable':True}
+    idx_syms=('NIFTY50','BANKNIFTY','SENSEX')
+    mov_syms=('RELIANCE','TCS','INFY','HDFCBANK','ICICIBANK','SBIN')
+    all_q=await asyncio.gather(*(asyncio.to_thread(safe,x) for x in (*idx_syms,*mov_syms)))
+    return {'indices':list(all_q[:len(idx_syms)]),'movers':list(all_q[len(idx_syms):]),'simulated':market.provider_mode()=='demo','mode':market.provider_mode()}
 @app.get('/api/market/insights')
 def market_insights_cards(user=Depends(current_user)):
     return market_insights.cached_snapshot()
@@ -634,8 +647,10 @@ async def quote(symbol:str,user=Depends(current_user)):
         return market.quote(symbol)
     except ValueError as e: fail(e)
 @app.get('/api/market/candles/{symbol}')
-def candles(symbol:str,timeframe:str='5m',count:int=220,user=Depends(current_user)):
-    try: return {'symbol':symbol,'timeframe':timeframe,'candles':market.candles(symbol,timeframe,count),'simulated':market.provider_mode()=='demo','source':market.provider_mode()}
+async def candles(symbol:str,timeframe:str='5m',count:int=220,user=Depends(current_user)):
+    try:
+        rows=await asyncio.to_thread(market.candles,symbol,timeframe,count)
+        return {'symbol':symbol,'timeframe':timeframe,'candles':rows,'simulated':market.provider_mode()=='demo','source':market.provider_mode()}
     except ValueError as e: fail(e)
 @app.get('/api/market/options/{underlying}')
 def options(underlying:str,user=Depends(current_user)):

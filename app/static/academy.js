@@ -806,7 +806,38 @@
     }
   }
 
+  let _academyLoadPromise = null;
+  function _loadStyle(href) {
+    if (document.querySelector(`link[href="${href}"]`)) return;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.appendChild(link);
+  }
+  function _loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error(`Failed to load ${src}`));
+      document.body.appendChild(s);
+    });
+  }
+  async function ensureAcademyAssets() {
+    if (window.ACADEMY_REGISTRY && window.AcademyChart) return;
+    if (_academyLoadPromise) return _academyLoadPromise;
+    _academyLoadPromise = (async () => {
+      _loadStyle('/static/academy.css');
+      await _loadScript('/static/academy-engine.js');
+      await _loadScript('/static/academy-scenarios-1.js');
+      await _loadScript('/static/academy-scenarios-2.js');
+      await _loadScript('/static/academy-chart.js');
+    })();
+    try { await _academyLoadPromise; } catch (e) { _academyLoadPromise = null; throw e; }
+  }
+
   window.renderAcademy = async function () {
+    await ensureAcademyAssets();
     await loadProgress();
     renderAcademyView();
   };

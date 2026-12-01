@@ -78,6 +78,10 @@ def parse_csv(payload: bytes | str, *, allow_small=False):
     return list(parsed.values())
 
 
+_SYMBOL_CACHE: dict[str, dict | None] = {}
+_CACHE_MAX = 1000
+
+
 def import_csv(payload: bytes | str, source='official NSE EQUITY_L.csv', *, allow_small=False):
     entries = parse_csv(payload, allow_small=allow_small)
     initialize()
@@ -97,6 +101,7 @@ def import_csv(payload: bytes | str, source='official NSE EQUITY_L.csv', *, allo
         except Exception:
             db.execute('ROLLBACK')
             raise
+    _SYMBOL_CACHE.clear()
     return status()
 
 
@@ -141,11 +146,17 @@ def status():
 def get(symbol):
     symbol = str(symbol).upper().strip()
     if not SYMBOL_PATTERN.fullmatch(symbol): return None
+    if symbol in _SYMBOL_CACHE:
+        return _SYMBOL_CACHE[symbol]
     with _connection() as db:
         r = db.execute('''SELECT * FROM nse_equity_master WHERE symbol=? ORDER BY
           CASE series WHEN 'EQ' THEN 0 WHEN 'BE' THEN 1 WHEN 'BZ' THEN 2 ELSE 3 END LIMIT 1''',
           (symbol,)).fetchone()
-    return dict(r) if r else None
+    res = dict(r) if r else None
+    if len(_SYMBOL_CACHE) >= _CACHE_MAX:
+        _SYMBOL_CACHE.clear()
+    _SYMBOL_CACHE[symbol] = res
+    return res
 
 
 def search(q='', limit=30, offset=0):
