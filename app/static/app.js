@@ -155,8 +155,8 @@ async function renderBilling() {
         <div class="plan-price">${INR(p.price, 0)}<small>${p.price ? '/mo' : ' / forever'}</small></div>
         <p class="muted">Paper capital: ${INR(p.capital, 0)}</p>
         <ul class="plan-features">${(p.id === 'pro'
-      ? ['Everything in Free tier', '₹1,00,00,000 (1 Cr) paper balance', 'Unlimited Advanced Backtesting Lab', 'Strategy Automations', '7-Day Historical Market Replay', 'Futures Terminal', 'Sarvam Gemini AI (30 questions/hr)']
-      : ['Home, Watchlist & Equity Trading', '₹10,00,000 (10L) paper balance', 'Futures Terminal & Trading Journal', 'Market News, Dividends & Community', '2 strategy backtests per month', 'Sarvam Offline Education (5 questions/hr)']
+      ? ['Everything in Free tier', '₹1,00,00,000 (1 Cr) paper balance', 'Unlimited Advanced Backtesting Lab', 'Strategy Automations', '7-Day Historical Market Replay', 'Futures Terminal', 'Sarvam AI Assistant (30 questions/hr)']
+      : ['Home, Watchlist & Equity Trading', '₹10,00,000 (10L) paper balance', 'Futures Terminal & Trading Journal', 'Market News, Dividends & Community', '2 strategy backtests per month', 'Sarvam Assistant (5 questions/hr)']
     ).map(x => `<li>${x}</li>`).join('')}</ul>
         ${p.id === state.user.plan
       ? '<button class="btn secondary w100" disabled>Current plan</button>'

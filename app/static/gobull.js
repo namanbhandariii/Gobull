@@ -25,22 +25,15 @@ async function gbStock() { const sym = state.symbol; if (typeof syncMarketSubscr
 function gbTradeSheet(side, q) { $('#gb-trade-dialog')?.remove(); const dlg = document.createElement('div'); dlg.id = 'gb-trade-dialog'; dlg.className = 'gb-modal-backdrop'; dlg.innerHTML = `<div class="gb-trade-sheet" role="dialog" aria-modal="true" aria-label="Virtual trade"><div class="gb-grab"></div><div class="gb-sheet-head"><div><h2>${side === 'BUY' ? 'Buy' : 'Sell'} ${esc(q.symbol)}</h2><p>${esc(q.exchange)} · ${INR(q.ltp)}</p></div><button id="gb-sheet-close" aria-label="Close">✕</button></div><div class="gb-tabs"><button class="active">Equity</button><button disabled title="Use Option Chain for demo F&O">Futures</button><button disabled title="Use Option Chain for demo F&O">Options</button></div><form id="gb-sheet-form"><label>Order type</label><select id="gb-sheet-type"><option value="MARKET">Market</option><option value="LIMIT">Limit</option><option value="STOP">Stop-loss trigger</option></select><label>Quantity</label><input id="gb-sheet-qty" type="number" min="1" value="1" required><label id="gb-sheet-price-label" hidden>Price (₹)</label><input id="gb-sheet-price" type="number" min=".01" step=".01" value="${q.ltp}" hidden><div class="gb-total"><span>Estimated order value</span><strong id="gb-sheet-value">${INR(q.ltp)}</strong></div><p class="gb-helper">Simulated paper order execution.</p><button type="submit" class="btn primary w100" id="gb-submit-order">Review order</button></form></div>`; document.body.appendChild(dlg); let form = $('#gb-sheet-form'), qty = $('#gb-sheet-qty'), type = $('#gb-sheet-type'), price = $('#gb-sheet-price'); dlg.onclick = e => { if (e.target === dlg) dlg.remove() }; $('#gb-sheet-close').onclick = () => dlg.remove(); qty.oninput = () => $('#gb-sheet-value').textContent = INR(Number(qty.value || 0) * q.ltp); type.onchange = () => { const show = type.value !== 'MARKET'; price.hidden = !show; $('#gb-sheet-price-label').hidden = !show }; form.onsubmit = async e => { e.preventDefault(); const count = Number(qty.value); if (!Number.isSafeInteger(count) || count <= 0) { toast('Enter a valid whole quantity', true); return } const params = { symbol: q.symbol, side, qty: count, order_type: type.value, ...(type.value === 'LIMIT' ? { limit_price: Number(price.value) } : type.value === 'STOP' ? { trigger_price: Number(price.value) } : {}) }; if (!confirm(`Place ${side.toLowerCase()} virtual order for ${count} ${q.symbol}?`)) return; const btn = $('#gb-submit-order'); btn.disabled = true; try { await submitTrade(params); dlg.remove(); navigate('portfolio') } catch (err) { toast(err.message, true) } finally { btn.disabled = false } } }
 async function gbSarvam() {
   let info = {
-    mode_label: 'Offline Education & Simulator Explainer',
     disclaimer: 'GoBull Sarvam provides general trading education and explanations of virtual simulator records only. It does not provide investment advice, research recommendations, trading signals, price predictions, or real-market buy, sell, or hold instructions. GoBull is not represented as a SEBI-registered investment adviser or research analyst. Simulated trading performance does not guarantee future results. Users should independently verify regulatory and exchange information.',
     input_notice: 'Educational use only. No real-market trading advice.'
   };
   try { info = await api('/sarvam/status'); } catch { }
-
-  const providers = Array.isArray(info.available_providers) ? info.available_providers : [];
-  const provSelect = providers.length > 1
-    ? `<select id="gb-sarvam-provider" class="select-sm" aria-label="AI model provider"><option value="auto">Auto (${esc(info.provider || 'groq')})</option>${providers.map(p => `<option value="${esc(p.id)}" ${p.id === info.provider ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>`
-    : '';
-  $('#content').innerHTML = `${gbHeader('Sarvam Assistant', 'Trading education & read-only simulator record explainer')}<section class="gb-chat gb-sarvam-shell"><div class="gb-sarvam-meta"><span class="gb-sarvam-mode" id="gb-sarvam-mode">✦ ${esc(info.mode_label)}</span>${provSelect}<span class="muted small">Read-only · Educational use</span></div><div class="gb-sarvam-disclaimer" id="gb-sarvam-disclaimer"><strong>Important Disclosure:</strong> ${esc(info.disclaimer)}</div><div class="gb-sarvam-history" id="gb-chat-messages" aria-live="polite"></div><div class="gb-sarvam-shortcuts"><button type="button" class="accent" data-gb-question="Analyse my virtual portfolio">Analyse my virtual portfolio</button><button type="button" class="accent" data-gb-question="Analyse my completed trades">Analyse my completed trades</button><button type="button" data-gb-question="What is RSI?">What is RSI?</button><button type="button" data-gb-question="What is futures margin?">What is futures margin?</button><button type="button" data-gb-question="Explain stop-loss and risk-reward">Stop-loss &amp; risk-reward</button></div><form id="gb-chat-form" class="gb-sarvam-form"><input id="gb-chat-input" minlength="2" maxlength="500" autocomplete="off" placeholder="Ask about RSI, EMA, futures margin, or your virtual portfolio/journal…" aria-label="Ask Sarvam"><button type="submit" class="btn primary" id="gb-chat-send">Send ➤</button></form><div class="gb-sarvam-input-notice">${esc(info.input_notice || 'Educational use only. No real-market trading advice.')}</div></section>`;
+  $('#content').innerHTML = `${gbHeader('Sarvam Assistant', 'Trading education & read-only simulator record explainer')}<section class="gb-chat gb-sarvam-shell"><div class="gb-sarvam-meta"><span class="gb-sarvam-mode">✦ Sarvam Assistant</span><span class="muted small">Read-only · Educational use</span></div><div class="gb-sarvam-disclaimer" id="gb-sarvam-disclaimer"><strong>Important Disclosure:</strong> ${esc(info.disclaimer)}</div><div class="gb-sarvam-history" id="gb-chat-messages" aria-live="polite"></div><div class="gb-sarvam-shortcuts"><button type="button" class="accent" data-gb-question="Analyse my virtual portfolio">Analyse my virtual portfolio</button><button type="button" class="accent" data-gb-question="Analyse my completed trades">Analyse my completed trades</button><button type="button" data-gb-question="What is RSI?">What is RSI?</button><button type="button" data-gb-question="What is futures margin?">What is futures margin?</button><button type="button" data-gb-question="Explain stop-loss and risk-reward">Stop-loss &amp; risk-reward</button></div><form id="gb-chat-form" class="gb-sarvam-form"><input id="gb-chat-input" minlength="2" maxlength="500" autocomplete="off" placeholder="Ask about RSI, EMA, futures margin, or your virtual portfolio/journal…" aria-label="Ask Sarvam"><button type="submit" class="btn primary" id="gb-chat-send">Send ➤</button></form><div class="gb-sarvam-input-notice">${esc(info.input_notice || 'Educational use only. No real-market trading advice.')}</div></section>`;
 
   const box = $('#gb-chat-messages');
   const input = $('#gb-chat-input');
   const sendBtn = $('#gb-chat-send');
-  const modeEl = $('#gb-sarvam-mode');
   const history = [];
   let busy = false;
 
@@ -69,10 +62,8 @@ async function gbSarvam() {
     appendBubble(clean, 'mine');
     input.value = '';
     const loading = appendBubble('Analysing…');
-    const selectedProv = $('#gb-sarvam-provider')?.value || null;
     const payload = {
       question: clean,
-      ...(selectedProv && selectedProv !== 'auto' ? { provider: selectedProv } : {}),
       ...(history.length ? { history: history.slice(-6) } : {}),
     };
     try {
@@ -104,18 +95,13 @@ async function gbSarvam() {
               if (!line.startsWith('data:')) continue;
               let ev;
               try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
-              if (ev.type === 'meta' && modeEl && ev.mode_label) {
-                modeEl.textContent = '✦ ' + ev.mode_label;
-              } else if (ev.type === 'delta' && ev.text) {
+              if (ev.type === 'delta' && ev.text) {
                 finalAnswer += ev.text;
                 loading.textContent = finalAnswer;
                 box.scrollTop = box.scrollHeight;
               } else if (ev.type === 'replace' && ev.text) {
                 finalAnswer = ev.text;
                 loading.textContent = finalAnswer;
-                if (modeEl && ev.mode_label) modeEl.textContent = '✦ ' + ev.mode_label;
-              } else if (ev.type === 'done' && modeEl && ev.mode_label) {
-                modeEl.textContent = '✦ ' + ev.mode_label;
               }
             }
           }
@@ -124,7 +110,6 @@ async function gbSarvam() {
         const res = await post('/sarvam/ask', payload);
         finalAnswer = res.answer || 'No response received.';
         loading.textContent = finalAnswer;
-        if (modeEl && res.mode_label) modeEl.textContent = '✦ ' + res.mode_label;
       }
       if (!finalAnswer) loading.textContent = 'No response received.';
       else {
