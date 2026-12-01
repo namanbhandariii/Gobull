@@ -28,10 +28,8 @@ _tracked = OrderedDict()
 TRACK_LIMIT = 35
 
 def track(symbol):
-    from . import market
     key = str(symbol).upper().strip()
-    if market.instrument(key) is None:
-        raise PriceUnavailable('Instrument is not in the loaded NSE directory')
+    yahoo_key(key)
     with _lock:
         if key not in SYMBOL_MAP:
             _tracked.pop(key, None)

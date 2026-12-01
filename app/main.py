@@ -673,7 +673,8 @@ def _watch_quote(symbol:str):
             return yahoo_data.ensure_quote(symbol)
         return market.quote(symbol)
     except ValueError:
-        return {**market.instrument(symbol),'ltp':None,'stale':True,'unavailable':True}
+        inst=market.instrument(symbol) or {'symbol':symbol,'name':symbol,'exchange':'NSE','type':'EQUITY','lot_size':1}
+        return {**inst,'ltp':None,'stale':True,'unavailable':True}
 
 @app.get('/api/watchlist')
 async def watchlist(user=Depends(current_user)):
@@ -687,7 +688,9 @@ def watch_add(body:WatchlistChange,user=Depends(current_user)):
     symbol=body.symbol.upper().strip()
     if not market.instrument(symbol): raise HTTPException(400,'Unknown instrument')
     with storage.transaction() as c: c.execute('INSERT OR IGNORE INTO watchlists(user_id,symbol) VALUES(?,?)',(user['id'],symbol))
-    if market.provider_mode()=='yfinance': yahoo_data.track(symbol)
+    if market.provider_mode()=='yfinance':
+        try: yahoo_data.track(symbol)
+        except yahoo_data.PriceUnavailable: pass
     return {'ok':True}
 @app.delete('/api/watchlist/{symbol}')
 def watch_delete(symbol:str,user=Depends(current_user)):

@@ -115,8 +115,15 @@ def sync_from_nse(timeout=15):
             data = response.content
         return import_csv(data, source=SOURCE_URL)
     except Exception:
-        if BUNDLED_CSV.exists() and not status()['ready']:
-            return import_csv(BUNDLED_CSV.read_bytes(), source=f'{SOURCE_URL} (bundled snapshot)')
+        if BUNDLED_CSV.exists():
+            bundled_bytes = BUNDLED_CSV.read_bytes()
+            cur = status()
+            try:
+                bundled_count = len(parse_csv(bundled_bytes))
+            except Exception:
+                bundled_count = 0
+            if not cur['ready'] or bundled_count > int(cur.get('entries') or 0):
+                return import_csv(bundled_bytes, source=f'{SOURCE_URL} (bundled snapshot)')
         raise
 
 
@@ -145,14 +152,18 @@ def search(q='', limit=30, offset=0):
     q = str(q).strip()
     limit = max(1, min(int(limit), 100))
     offset = max(0, min(int(offset), 5000))
+    q_low = q.lower()
+    q_up = q.upper()
     with _connection() as db:
-        # Use a bounded query; escape LIKE metacharacters so literal symbols work.
-        term = '%' + q[:90].replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+        # Use LOWER() so search is case-insensitive on both SQLite and PostgreSQL.
+        esc_low = q_low[:90].replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+        term = '%' + esc_low + '%'
+        prefix = q_up.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
         found = db.execute('''SELECT symbol,company,series,isin,market_lot FROM nse_equity_master
-          WHERE symbol LIKE ? ESCAPE '\\' OR company LIKE ? ESCAPE '\\'
+          WHERE LOWER(symbol) LIKE ? ESCAPE '\\' OR LOWER(company) LIKE ? ESCAPE '\\'
           ORDER BY CASE WHEN symbol=? THEN 0 WHEN symbol LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END,
                    CASE WHEN series='EQ' THEN 0 ELSE 1 END, symbol
-          LIMIT ? OFFSET ?''', (term,term,q.upper(),q.upper().replace('%','\\%').replace('_','\\_')+'%', limit, offset)).fetchall()
+          LIMIT ? OFFSET ?''', (term, term, q_up, prefix, limit, offset)).fetchall()
     results = []
     visited = set()
     for r in found:
