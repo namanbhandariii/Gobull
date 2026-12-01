@@ -131,7 +131,8 @@ async def security_middleware(request:Request,call_next):
                 except ValueError: return Response('Invalid content length',status_code=400)
             # Token-based clients use Authorization. Cookie-based browser writes
             # require a matching non-HttpOnly CSRF cookie + custom request header.
-            if request.cookies.get(COOKIE_NAME) and not request.headers.get('authorization') and path not in ('/api/auth/login','/api/auth/register'):
+            auth_hdr=request.headers.get('authorization','')
+            if request.cookies.get(COOKIE_NAME) and not auth_hdr.lower().startswith('bearer ') and path not in ('/api/auth/login','/api/auth/register'):
                 csrf=request.cookies.get(CSRF_COOKIE,'')
                 header=request.headers.get('x-gb-csrf','')
                 if not csrf or not header or not hmac.compare_digest(csrf,header):
@@ -199,6 +200,8 @@ class Toggle(BaseModel):
 
 @app.post('/api/lab/backtest')
 async def advanced_backtest(body:backtest_lab.Configuration,user=Depends(current_user)):
+    if not storage.check_auth_rate('backtest-user-'+str(user['id']),12,3600):
+        raise HTTPException(429,'Backtest rate limit reached. Try again later.')
     if user['plan']!='pro':
         if not storage.check_auth_rate('free-bt-month-'+str(user['id']),2,30*86400):
             raise HTTPException(403,'Free tier includes 2 strategy backtests per month. Upgrade to Pro for unlimited backtesting.')
@@ -208,8 +211,6 @@ async def advanced_backtest(body:backtest_lab.Configuration,user=Depends(current
                 raise RuntimeError('Backtesting server is busy. Please try again.')
             try: return backtest_lab.run(body)
             finally: _backtest_slots.release()
-        if not storage.check_auth_rate('backtest-user-'+str(user['id']),12,3600):
-            raise HTTPException(429,'Backtest rate limit reached. Try again later.')
         # Threads cannot be forcefully terminated by wait_for; semaphore is held
         # until real work finishes, preventing unbounded CPU-intensive requests.
         result=await asyncio.wait_for(asyncio.to_thread(guarded_backtest),timeout=40)
@@ -559,6 +560,8 @@ def register(body:Register,request:Request,response:FastAPIResponse):
     _cookie_auth(response,token,request)
     return {'token':token if not PRODUCTION or request.headers.get('x-gb-api-client')=='1' else None,'user':storage.get_user(token)}
 
+_DUMMY_PASSWORD_HASH=storage.hash_password('dummy-security-password')
+
 @app.post('/api/auth/login')
 def login(body:Login,request:Request,response:FastAPIResponse):
     key=_client_key(request,'login',body.email)
@@ -569,7 +572,7 @@ def login(body:Login,request:Request,response:FastAPIResponse):
         user=storage.row(c.execute('SELECT * FROM users WHERE email=?',(body.email.strip().lower(),)))
     # Do comparable work even if the email is absent to reduce enumeration timing.
     if not user:
-        storage.verify_password(body.password,storage.hash_password('dummy-security-password'))
+        storage.verify_password(body.password,_DUMMY_PASSWORD_HASH)
         raise HTTPException(401,'Invalid email or password')
     if not storage.verify_password(body.password,user['password_hash']):
         raise HTTPException(401,'Invalid email or password')
@@ -636,7 +639,7 @@ def candles(symbol:str,timeframe:str='5m',count:int=220,user=Depends(current_use
     except ValueError as e: fail(e)
 @app.get('/api/market/options/{underlying}')
 def options(underlying:str,user=Depends(current_user)):
-    try: return market.option_chain(underlying.upper())
+    try: return market.option_chain(underlying.strip().upper())
     except ValueError as e: fail(e)
 @app.get('/api/account')
 def account(user=Depends(current_user)): return storage.account_snapshot(user['id'])

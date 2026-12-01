@@ -138,7 +138,8 @@ def _equity_state(c,uid):
 
 
 def snapshot(uid):
-    with storage.transaction() as c:
+    with storage.conn() as c:
+        _wallet(c,uid)
         result=_equity_state(c,uid)
         result['orders']=storage.rows(c.execute('SELECT * FROM futures_orders WHERE user_id=? ORDER BY id DESC LIMIT 40',(uid,)))
         result['protection']=storage.rows(c.execute('SELECT * FROM futures_protection WHERE user_id=?',(uid,)))
@@ -178,8 +179,9 @@ def trade(uid,symbol,side,lots,stop_loss=None,take_profit=None,source='manual',e
         closed=min(abs(old_lots),abs(delta)) if old_lots*delta<0 else 0
         realised=closed*contract['lot_size']*(filled-old_avg)*(1 if old_lots>0 else -1) if closed else 0.0
         fee=round(abs(delta)*contract['lot_size']*filled*DEMO_FEE_RATE,2)
+        is_reducing=old_lots!=0 and old_lots*delta<0 and abs(new_lots)<abs(old_lots)
         new_cash=round(w['cash']+realised-fee,2)
-        if new_cash<0: raise ValueError('Insufficient virtual funds after costs')
+        if not is_reducing and new_cash<0: raise ValueError('Insufficient virtual funds after costs')
         # For position increases use weighted entry; on a reduction keep previous average.
         if new_lots == 0:
             c.execute('DELETE FROM futures_positions WHERE user_id=? AND symbol=?',(uid,symbol))
@@ -202,7 +204,7 @@ def trade(uid,symbol,side,lots,stop_loss=None,take_profit=None,source='manual',e
                 c.execute('DELETE FROM futures_protection WHERE user_id=? AND symbol=?',(uid,symbol))
         c.execute('UPDATE futures_wallets SET cash=?,realised_pnl=realised_pnl+? WHERE user_id=?',(new_cash,realised-fee,uid))
         state=_equity_state(c,uid)
-        if state['available'] < -0.01:
+        if not is_reducing and state['available'] < -0.01:
             raise ValueError('Insufficient virtual available margin (illustrative 18% model)')
         cur=c.execute('INSERT INTO futures_orders(user_id,symbol,side,lots,filled_price,fee,realised_pnl,created_at,source) VALUES(?,?,?,?,?,?,?,?,?)',
                     (uid,symbol,side,lots,filled,fee,round(realised-fee,2),int(time.time()),source))
@@ -245,13 +247,7 @@ def check_exits():
             trigger=(p['stop_loss'] is not None and (px<=p['stop_loss'] if long else px>=p['stop_loss']))
             target=(p['take_profit'] is not None and (px>=p['take_profit'] if long else px<=p['take_profit']))
             if trigger or target:
-                # Single process and SQLite BEGIN IMMEDIATE enforce atomicity against manual exits.
-                with storage.transaction() as c:
-                    current=storage.row(c.execute('SELECT lots FROM futures_positions WHERE user_id=? AND symbol=?',(p['user_id'],p['symbol'])))
-                    protection=storage.row(c.execute('SELECT * FROM futures_protection WHERE user_id=? AND symbol=?',(p['user_id'],p['symbol'])))
-                    if not current or not protection: continue
-                    # Determine level again at execution time. trade() independently revalidates funds.
-                trade(p['user_id'],p['symbol'],'SELL' if long else 'BUY',abs(current['lots']),source='auto-stop' if trigger else 'auto-target',expected_direction=p['lots'])
+                trade(p['user_id'],p['symbol'],'SELL' if long else 'BUY',abs(p['lots']),source='auto-stop' if trigger else 'auto-target',expected_direction=p['lots'])
                 checked+=1
         except ValueError:
             continue

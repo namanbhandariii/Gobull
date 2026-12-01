@@ -409,6 +409,21 @@ def _offline_education_answer(low: str) -> tuple[str, str | None, str]:
     )
 
 
+def _sanitize_history(history: list[dict[str, str]] | None) -> list[dict[str, str]] | None:
+    if not history:
+        return None
+    clean = []
+    for turn in history[-6:]:
+        role = (turn.get("role") or "").strip().lower()
+        content = (turn.get("content") or "").strip()
+        if role not in ("user", "assistant") or not content:
+            continue
+        if _SECRET_OR_CROSS_USER_RE.search(content) or _ADVICE_ACTION_RE.search(content):
+            continue
+        clean.append({"role": role, "content": content})
+    return clean or None
+
+
 def ask(
     uid: int,
     question: str,
@@ -497,7 +512,7 @@ def ask(
             }
         try:
             if sel_id == "groq":
-                raw_text, model_name = groq_provider.generate_educational_answer(q, history=history)
+                raw_text, model_name = groq_provider.generate_educational_answer(q, history=_sanitize_history(history))
                 mode_key = "groq_education"
                 mode_lbl = "Groq Education (GPT-OSS-120B)"
             else:
@@ -587,24 +602,26 @@ def ask_stream(
             yield _sse({"type": "done", "mode": "offline_education", "mode_label": "Offline Education"})
             return
         try:
-            chunks, model_name = groq_provider.stream_educational_answer(q, history=history)
-            yield _sse({
-                "type": "meta",
-                "mode": "groq_education",
-                "mode_label": "Groq Education (GPT-OSS-120B)",
-                "provider": "groq",
-                "model": model_name,
-                "disclaimer": DISCLAIMER,
-            })
-            acc = []
-            for piece in chunks:
-                acc.append(piece)
-                yield _sse({"type": "delta", "text": piece})
+            chunks, model_name = groq_provider.stream_educational_answer(q, history=_sanitize_history(history))
+            acc = list(chunks)
             full_text = "".join(acc).strip()
             safe_ans, ok = _safe_output(full_text, from_external=True)
-            if not ok:
-                yield _sse({"type": "replace", "text": safe_ans, "mode": "offline_education", "mode_label": "Offline Education"})
-            yield _sse({"type": "done", "mode": "groq_education" if ok else "offline_education", "mode_label": "Groq Education (GPT-OSS-120B)" if ok else "Offline Education", "model": model_name})
+            mode_out = "groq_education" if ok else "offline_education"
+            label_out = "Groq Education (GPT-OSS-120B)" if ok else "Offline Education"
+            yield _sse({
+                "type": "meta",
+                "mode": mode_out,
+                "mode_label": label_out,
+                "provider": "groq" if ok else "offline",
+                "model": model_name if ok else None,
+                "disclaimer": DISCLAIMER,
+            })
+            if ok:
+                for piece in acc:
+                    yield _sse({"type": "delta", "text": piece})
+            else:
+                yield _sse({"type": "delta", "text": safe_ans})
+            yield _sse({"type": "done", "mode": mode_out, "mode_label": label_out, "model": model_name if ok else None})
             return
         except groq_provider.ProviderQuotaExceeded:
             yield _sse({"type": "meta", "mode": "offline_education", "mode_label": "Offline Education", "disclaimer": DISCLAIMER})

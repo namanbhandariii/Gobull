@@ -186,12 +186,16 @@ def conn():
 @contextmanager
 def transaction():
     c=conn()
+    begun=False
     try:
         c.execute('BEGIN IMMEDIATE')
+        begun=True
         yield c
         c.execute('COMMIT')
     except Exception:
-        c.execute('ROLLBACK')
+        if begun:
+            try: c.execute('ROLLBACK')
+            except Exception: pass
         raise
     finally: c.close()
 
@@ -285,10 +289,10 @@ def _create_user(c,email,name,password,role='user'):
     return uid
 
 def check_auth_rate(key: str, limit: int, seconds: int):
-    """Atomic SQLite-backed login/signup throttling, shared across app workers."""
+    """Atomic DB-backed throttling, shared across app workers."""
     now=int(time.time())
     with transaction() as c:
-        c.execute('DELETE FROM auth_attempts WHERE occurred_at<?',(now-86400,))
+        c.execute('DELETE FROM auth_attempts WHERE key=? AND occurred_at<?',(key,now-seconds))
         count=c.execute('SELECT COUNT(*) FROM auth_attempts WHERE key=? AND occurred_at>=?',(key,now-seconds)).fetchone()[0]
         if count >= limit:
             return False
@@ -313,7 +317,7 @@ def register(email,name,password,bootstrap_key=None):
         required_key=os.getenv('ADMIN_BOOTSTRAP_KEY','')
         if first_user and required_key and not hmac.compare_digest(str(bootstrap_key or ''), required_key):
             raise PermissionError('Administrator setup key required for first registration')
-        if first_user and os.getenv('GOBULL_ENV','development')=='production' and not required_key:
+        if first_user and os.getenv('GOBULL_ENV','development').lower()=='production' and not required_key:
             raise PermissionError('Production requires ADMIN_BOOTSTRAP_KEY before first registration')
         role = 'admin' if first_user else 'user'
         uid=_create_user(c,email,name.strip(),password,role)
@@ -431,9 +435,10 @@ def calc_margin(inst,qty,price):
     if inst['type'] in ('EQUITY','OPTION'): return notional if inst['type']=='EQUITY' or qty>0 else notional*3
     return notional*.2
 
-def execute_order(c,order,price):
+def execute_order(c,order,price,*,closing_bracket_id=None):
     """Fill order atomically. Allows positions to decrease, close or reverse; no naked short equities."""
     uid=order['user_id']; symbol=order['symbol']; inst=instrument(symbol)
+    if not inst: raise ValueError('Unknown instrument')
     # Reject an entry altogether if the protective levels became invalid before fill.
     # Never fill an entry silently without the requested stop or target protection.
     waiting=row(c.execute("SELECT * FROM brackets WHERE entry_order_id=? AND status='WAITING'",(order['id'],)))
@@ -459,7 +464,8 @@ def execute_order(c,order,price):
     newmargin=calc_margin(inst,newqty,newavg) if newqty else 0
     balance=row(c.execute('SELECT balance FROM accounts WHERE user_id=?',(uid,)))['balance']
     blocked=row(c.execute('SELECT COALESCE(SUM(margin),0) AS total FROM positions WHERE user_id=?',(uid,)))['total']
-    if balance + realized - (blocked-oldmargin+newmargin) < -.00001:
+    is_reducing=oldqty!=0 and oldqty*delta<0 and abs(newqty)<abs(oldqty)
+    if not is_reducing and balance + realized - (blocked-oldmargin+newmargin) < -.00001:
         raise ValueError('Insufficient virtual buying power')
     c.execute('UPDATE accounts SET balance=balance+?,realized_pnl=realized_pnl+? WHERE user_id=?',(realized,realized,uid))
     if pos:
@@ -481,7 +487,7 @@ def execute_order(c,order,price):
         else:
             c.execute("UPDATE brackets SET status='ACTIVE',updated_at=? WHERE id=?",(now,bracket['id']))
             audit(c,uid,'bracket_armed',f'#{bracket["id"]} qty={bracket["qty"]}')
-    _reconcile_brackets(c,uid,symbol)
+    _reconcile_brackets(c,uid,symbol,exclude_bracket_id=closing_bracket_id)
 
 
 def _valid_exit_levels(side, entry, sl, tp):
@@ -489,7 +495,7 @@ def _valid_exit_levels(side, entry, sl, tp):
             (tp is None or (tp > entry if side=='BUY' else tp < entry)))
 
 
-def _reconcile_brackets(c, uid, symbol):
+def _reconcile_brackets(c, uid, symbol, *, exclude_bracket_id=None):
     """Protect against externally closed/reversed positions and multiple active brackets."""
     pos=row(c.execute('SELECT qty FROM positions WHERE user_id=? AND symbol=?',(uid,symbol)))
     net=pos['qty'] if pos else 0
@@ -499,6 +505,8 @@ def _reconcile_brackets(c, uid, symbol):
         capacity=max(0,net if side=='BUY' else -net)
         active=rows(c.execute("SELECT * FROM brackets WHERE user_id=? AND symbol=? AND entry_side=? AND status='ACTIVE' ORDER BY id",(uid,symbol,side)))
         for b in active:
+            if exclude_bracket_id is not None and b['id']==exclude_bracket_id:
+                continue
             allowed=min(capacity,b['remaining_qty'])
             capacity-=allowed
             if allowed!=b['remaining_qty']:
@@ -543,7 +551,7 @@ def process_brackets():
                    (b['user_id'],b['symbol'],exit_side,b['remaining_qty'],'bracket_'+reason.lower(),now))
             exit_order=row(c.execute('SELECT * FROM orders WHERE id=?',(cursor.lastrowid,)))
             try:
-                execute_order(c,exit_order,price)
+                execute_order(c,exit_order,price,closing_bracket_id=b['id'])
             except ValueError as exc:
                 c.execute("UPDATE orders SET status='REJECTED' WHERE id=?",(exit_order['id'],))
                 audit(c,b['user_id'],'bracket_exit_failed',f'#{b["id"]} {exc}')
@@ -594,8 +602,8 @@ def place_order(uid,symbol,side,qty,order_type='MARKET',limit_price=None,trigger
     if inst['type']=='OPTION' and qty%inst['lot_size']!=0: raise ValueError(f'Options quantity must be a multiple of {inst["lot_size"]}')
     if side not in ('BUY','SELL'): raise ValueError('Invalid side')
     if order_type not in ('MARKET','LIMIT','STOP'): raise ValueError('Invalid order type')
-    if order_type=='LIMIT' and (limit_price is None or limit_price<=0): raise ValueError('Positive limit price required')
-    if order_type=='STOP' and (trigger_price is None or trigger_price<=0): raise ValueError('Positive trigger price required')
+    if order_type=='LIMIT' and (limit_price is None or not math.isfinite(limit_price) or limit_price<=0): raise ValueError('Positive limit price required')
+    if order_type=='STOP' and (trigger_price is None or not math.isfinite(trigger_price) or trigger_price<=0): raise ValueError('Positive trigger price required')
     stop_loss=_positive_optional(stop_loss,'Stop-loss')
     take_profit=_positive_optional(take_profit,'Target')
     if (stop_loss is not None or take_profit is not None) and source!='manual':

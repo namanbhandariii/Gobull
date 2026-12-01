@@ -50,6 +50,12 @@ def _tag(el,name):
   if child.tag.split('}')[-1].lower()==name.lower(): return (child.text or '').strip()
  return ''
 def parse_feed(blob,source,host,limit=45):
+ if isinstance(blob,(bytes,bytearray)):
+  head=blob[:4096].upper()
+  if b'<!DOCTYPE' in head or b'<!ENTITY' in head: raise ValueError('Unsafe XML declaration rejected')
+ elif isinstance(blob,str):
+  head=blob[:4096].upper()
+  if '<!DOCTYPE' in head or '<!ENTITY' in head: raise ValueError('Unsafe XML declaration rejected')
  root=ET.fromstring(blob)
  entries=[]
  for item in root.iter():
@@ -158,12 +164,17 @@ def _load_dividends():
  out=parse_actions(rows,start,end)
  return {'quarter':f'Q{(start.month-1)//3+1} {start.year}','start':start.isoformat(),'end':end.isoformat(),'items':out,'status':status,'updated_at':datetime.now(TZ).isoformat(),'source_links':{'NSE':ACTIONS_PAGE,'BSE':BSE_ACTIONS},'notice':'Ex-date and record date are not payout dates. Payment dates appear only if explicitly supplied by the exchange.'}
 
+_fetch_locks={'news':Lock(),'dividends':Lock()}
+
 def cached(kind,force=False):
  if kind not in ('news','dividends'):raise ValueError('Invalid feed')
  with _lock:
   existing=_cache.get(kind)
   if existing and not force and monotonic()-existing[0]<900:return existing[1]
- # avoid holding the cache lock during network I/O
- data=_load_news() if kind=='news' else _load_dividends()
- with _lock:_cache[kind]=(monotonic(),data)
- return data
+ with _fetch_locks[kind]:
+  with _lock:
+   existing=_cache.get(kind)
+   if existing and not force and monotonic()-existing[0]<900:return existing[1]
+  data=_load_news() if kind=='news' else _load_dividends()
+  with _lock:_cache[kind]=(monotonic(),data)
+  return data

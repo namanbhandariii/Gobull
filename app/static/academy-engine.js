@@ -56,6 +56,9 @@ window.AcademyEngine = (function () {
     }
     for (let i = 0; i < candles.length; i++) {
       const c = candles[i];
+      if (![c.open, c.high, c.low, c.close, c.volume, c.time].every(Number.isFinite)) {
+        return { valid: false, error: `Non-finite value at ${i}` };
+      }
       if (c.high < Math.max(c.open, c.close)) return { valid: false, error: `Invalid high at ${i}` };
       if (c.low > Math.min(c.open, c.close)) return { valid: false, error: `Invalid low at ${i}` };
       if (c.high < c.low) return { valid: false, error: `High < Low at ${i}` };

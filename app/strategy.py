@@ -75,8 +75,8 @@ def run_backtest(s):
         if shares:
             sl_price=entry*(1-stop); tp_price=entry*(1+target)
             exit_price=None; reason=None
-            if candle['low']<=sl_price: exit_price=sl_price; reason='Stop loss'
-            elif candle['high']>=tp_price: exit_price=tp_price; reason='Take profit'
+            if candle['low']<=sl_price: exit_price=min(candle['open'],sl_price); reason='Stop loss'
+            elif candle['high']>=tp_price: exit_price=max(candle['open'],tp_price); reason='Take profit'
             elif cross_down: exit_price=candle['open']; reason='EMA exit'
             if exit_price is not None:
                 # Realistic simple fixed slippage and commission assumptions.
@@ -118,17 +118,21 @@ def process_automations():
             if not data or s['last_signal_time']>=data[-1]['time']: continue
             closes=[x['close'] for x in data]
             signal,metrics=signal_at(closes,s['fast'],s['slow'],s['rsi_threshold'])
-            with transaction() as c:
+            with conn() as c:
                 current=row(c.execute('SELECT enabled,last_signal_time FROM strategies WHERE id=?',(s['id'],)))
                 if not current or not current['enabled'] or current['last_signal_time']>=data[-1]['time']: continue
-                c.execute('UPDATE strategies SET last_signal_time=? WHERE id=?',(data[-1]['time'],s['id']))
                 current_pos=row(c.execute('SELECT qty FROM positions WHERE user_id=? AND symbol=?',(s['user_id'],s['symbol'])))
             qty=current_pos['qty'] if current_pos else 0
             if signal=='BUY' and qty==0:
-                inst=instrument(s['symbol']); lot=inst['lot_size']
-                place_order(s['user_id'],s['symbol'],'BUY',lot,'MARKET',source='automation')
+                inst=instrument(s['symbol'])
+                if not inst: continue
+                place_order(s['user_id'],s['symbol'],'BUY',inst['lot_size'],'MARKET',source='automation')
             elif signal=='SELL' and qty>0:
                 place_order(s['user_id'],s['symbol'],'SELL',qty,'MARKET',source='automation')
-        except Exception:
+            with transaction() as c:
+                c.execute('UPDATE strategies SET last_signal_time=? WHERE id=? AND last_signal_time<?',(data[-1]['time'],s['id'],data[-1]['time']))
+        except Exception as exc:
             # Malformed strategy or lack of buying power must never take down the worker.
+            import logging
+            logging.getLogger(__name__).debug('Automation %s skipped: %s', s.get('id'), exc)
             continue

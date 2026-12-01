@@ -63,11 +63,27 @@
 
   function destroyChart() {
     stopPlayback();
+    if (acState._fsHandler) {
+      document.removeEventListener('fullscreenchange', acState._fsHandler);
+      acState._fsHandler = null;
+    }
+    if (acState._escHandler) {
+      document.removeEventListener('keydown', acState._escHandler);
+      acState._escHandler = null;
+    }
     if (acState.chart) {
       acState.chart.destroy();
       acState.chart = null;
     }
   }
+
+  window.resetAcademyState = function () {
+    destroyChart();
+    acState.progressMap = {};
+    acState.progressLoaded = false;
+    acState.scenarioId = null;
+    acState.subPage = 'overview';
+  };
 
   async function loadProgress() {
     if (acState.progressLoaded) return;
@@ -690,16 +706,18 @@
         }
         syncFsLabel();
       };
-      document.addEventListener('fullscreenchange', () => {
+      acState._fsHandler = () => {
         if (!document.fullscreenElement) stage.classList.remove('ac-fullscreen-active');
         syncFsLabel();
-      });
-      document.addEventListener('keydown', (e) => {
+      };
+      acState._escHandler = (e) => {
         if (e.key === 'Escape' && stage.classList.contains('ac-fullscreen-active')) {
           stage.classList.remove('ac-fullscreen-active');
           syncFsLabel();
         }
-      });
+      };
+      document.addEventListener('fullscreenchange', acState._fsHandler);
+      document.addEventListener('keydown', acState._escHandler);
     }
     $('#ac-toggle-ann').onclick = () => {
       acState.showAnnotations = !acState.showAnnotations;
