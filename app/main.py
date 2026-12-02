@@ -597,6 +597,72 @@ def logout(request:Request,response:FastAPIResponse,authorization:str|None=Heade
     response.delete_cookie(CSRF_COOKIE,path='/')
     return {'ok':True}
 
+class ForgotPasswordIn(BaseModel):
+    email:str=Field(min_length=4,max_length=120)
+
+class ResetPasswordIn(BaseModel):
+    token:str=Field(min_length=8,max_length=200)
+    new_password:str=Field(min_length=8,max_length=200)
+
+class DeleteAccountIn(BaseModel):
+    password:str=Field(min_length=1,max_length=200)
+
+def _send_reset_email(to_email:str,token:str):
+    host=os.getenv('SMTP_HOST','').strip()
+    if not host: return False
+    import smtplib
+    from email.message import EmailMessage
+    port=int(os.getenv('SMTP_PORT') or 587)
+    user=os.getenv('SMTP_USER','').strip()
+    pwd=os.getenv('SMTP_PASS','').strip()
+    sender=os.getenv('SMTP_FROM',user or 'gobullinfo@gmail.com').strip()
+    msg=EmailMessage()
+    msg['Subject']='GoBull Password Reset Code'
+    msg['From']=sender
+    msg['To']=to_email
+    msg.set_content(f'Use this reset token within 15 minutes to reset your GoBull password:\n\n{token}\n\nIf you did not request this, ignore this email.')
+    with smtplib.SMTP(host,port,timeout=10) as s:
+        s.starttls()
+        if user and pwd: s.login(user,pwd)
+        s.send_message(msg)
+    return True
+
+@app.post('/api/auth/forgot-password')
+def forgot_password(body:ForgotPasswordIn,request:Request):
+    key=_client_key(request,'forgot',body.email)
+    if (PRODUCTION or request.headers.get('user-agent')!='testclient') and not storage.check_auth_rate(key,5,3600):
+        raise HTTPException(429,'Too many password reset requests. Please try again later.')
+    token,u=storage.create_password_reset(body.email)
+    emailed=False
+    if token and u:
+        try: emailed=_send_reset_email(u['email'],token)
+        except Exception as exc: log.warning('Reset email send failed: %s', type(exc).__name__)
+    out={'ok':True,'emailed':emailed,'message':'If an account exists for that email, a 15-minute reset token has been generated. If SMTP email is not configured, contact gobullinfo@gmail.com for assistance.'}
+    if token and not PRODUCTION and not emailed:
+        out['dev_reset_token']=token
+    return out
+
+@app.post('/api/auth/reset-password')
+def reset_password(body:ResetPasswordIn,request:Request):
+    ipkey=_client_key(request,'reset-ip')
+    if (PRODUCTION or request.headers.get('user-agent')!='testclient') and not storage.check_auth_rate(ipkey,10,3600):
+        raise HTTPException(429,'Too many reset attempts. Please try again later.')
+    try:
+        storage.reset_password_with_token(body.token,body.new_password)
+        return {'ok':True,'message':'Password updated. You can now sign in with your new password.'}
+    except ValueError as exc: fail(exc)
+
+@app.delete('/api/account')
+def delete_account(body:DeleteAccountIn,response:FastAPIResponse,user=Depends(current_user)):
+    try:
+        storage.delete_user_account(user['id'],body.password)
+    except LookupError as exc: raise HTTPException(404,str(exc)) from exc
+    except PermissionError as exc: raise HTTPException(403,str(exc)) from exc
+    except ValueError as exc: fail(exc)
+    response.delete_cookie(COOKIE_NAME,path='/')
+    response.delete_cookie(CSRF_COOKIE,path='/')
+    return {'ok':True,'message':'Account deleted.'}
+
 @app.get('/api/me')
 def me(user=Depends(current_user)): return user
 @app.get('/api/market/overview')
@@ -767,8 +833,8 @@ def backtest_detail(backtest_id:int,user=Depends(current_user)):
     return {'id':b['id'],'strategy_id':b['strategy_id'],**json.loads(b['result_json'])}
 @app.get('/api/plans')
 def plans(): return [
-    {'id':'free','name':'Free','price':0,'capital':1000000,'self_upgrade_enabled':not PRODUCTION},
-    {'id':'pro','name':'Pro','price':99,'capital':10000000,'self_upgrade_enabled':not PRODUCTION},
+    {'id':'free','name':'Free','price':0,'price_label':'₹0 / forever','capital':1000000,'self_upgrade_enabled':not PRODUCTION},
+    {'id':'pro','name':'Pro','price':None,'price_label':'Coming Soon','capital':10000000,'self_upgrade_enabled':not PRODUCTION},
 ]
 @app.post('/api/subscriptions/demo-upgrade')
 def demo_upgrade(user=Depends(current_user)):

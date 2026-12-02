@@ -117,8 +117,73 @@ function logoutLocal() {
   refreshAuthStatus();
 }
 async function refreshAuthStatus() { try { state.authStatus = await api('/auth/status'); } catch { state.authStatus = { admin_exists: true, bootstrap_key_required: false }; } const isRegister = state.authMode === 'register'; $('#bootstrap-field').classList.toggle('hidden', !(isRegister && state.authStatus.bootstrap_key_required)); }
-async function authSubmit(e) { e.preventDefault(); const email = $('#auth-email').value.trim(), password = $('#auth-password').value; const btn = $('#auth-submit'); btn.disabled = true; btn.textContent = 'Please wait...'; try { const body = { email, password, ...(state.authMode === 'register' ? { name: $('#auth-name').value.trim(), ...($('#auth-bootstrap').value ? { bootstrap_key: $('#auth-bootstrap').value } : {}) } : {}) }; const result = await post(`/auth/${state.authMode === 'register' ? 'register' : 'login'}`, body); state.user = result.user; $('#auth-bootstrap').value = ''; await refreshAuthStatus(); showApp(); await navigate('overview'); toast('Welcome to your trading lab') } catch (err) { toast(err.message, true) } finally { btn.disabled = false; btn.innerHTML = (state.authMode === 'register' ? 'Create account' : 'Sign in') + ' <span>→</span>' } }
-function toggleAuth() { state.authMode = state.authMode === 'login' ? 'register' : 'login'; const isRegister = state.authMode === 'register'; $('#name-field').classList.toggle('hidden', !isRegister); $('#bootstrap-field').classList.toggle('hidden', !(isRegister && state.authStatus && state.authStatus.bootstrap_key_required)); if (isRegister) refreshAuthStatus(); $('#auth-title').textContent = isRegister ? 'Create your account' : 'Welcome back'; $('#auth-copy').textContent = isRegister ? 'Start with ₹10,00,000 in paper credits.' : 'Sign in to continue to your workspace.'; $('#auth-submit').innerHTML = (isRegister ? 'Create account' : 'Sign in') + ' <span>→</span>'; $('#switch-text').textContent = isRegister ? 'Already have an account?' : 'New to GoBull?'; $('#switch-auth').textContent = isRegister ? 'Sign in' : 'Create an account'; $('#auth-password').autocomplete = isRegister ? 'new-password' : 'current-password' }
+async function authSubmit(e) {
+  e.preventDefault();
+  const email = $('#auth-email').value.trim(), password = $('#auth-password').value;
+  const btn = $('#auth-submit');
+  btn.disabled = true; btn.textContent = 'Please wait...';
+  try {
+    if (state.authMode === 'forgot') {
+      const res = await post('/auth/forgot-password', { email });
+      toast(res.message || 'Reset request processed');
+      setAuthMode('reset');
+      if (res.dev_reset_token) {
+        $('#auth-reset-token').value = res.dev_reset_token;
+        toast('Dev reset token pre-filled (valid 15 min)');
+      }
+      return;
+    }
+    if (state.authMode === 'reset') {
+      const token = $('#auth-reset-token').value.trim();
+      const res = await post('/auth/reset-password', { token, new_password: password });
+      toast(res.message || 'Password updated');
+      $('#auth-reset-token').value = '';
+      $('#auth-password').value = '';
+      setAuthMode('login');
+      return;
+    }
+    const body = { email, password, ...(state.authMode === 'register' ? { name: $('#auth-name').value.trim(), ...($('#auth-bootstrap').value ? { bootstrap_key: $('#auth-bootstrap').value } : {}) } : {}) };
+    const result = await post(`/auth/${state.authMode === 'register' ? 'register' : 'login'}`, body);
+    state.user = result.user; $('#auth-bootstrap').value = '';
+    await refreshAuthStatus(); showApp(); await navigate('overview'); toast('Welcome to your trading lab');
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    const labels = { login: 'Sign in', register: 'Create account', forgot: 'Request reset token', reset: 'Reset password' };
+    btn.innerHTML = (labels[state.authMode] || 'Sign in') + ' <span>→</span>';
+  }
+}
+function setAuthMode(mode) {
+  state.authMode = mode;
+  const isReg = mode === 'register', isForgot = mode === 'forgot', isReset = mode === 'reset';
+  $('#name-field').classList.toggle('hidden', !isReg);
+  $('#reset-token-field').classList.toggle('hidden', !isReset);
+  $('#password-field').classList.toggle('hidden', isForgot);
+  $('#auth-password').required = !isForgot;
+  $('#auth-email').closest('.field').classList.toggle('hidden', isReset);
+  $('#auth-email').required = !isReset;
+  $('#auth-reset-token').required = isReset;
+  $('#bootstrap-field').classList.toggle('hidden', !(isReg && state.authStatus && state.authStatus.bootstrap_key_required));
+  if (isReg) refreshAuthStatus();
+  const titles = { login: 'Welcome back', register: 'Create your account', forgot: 'Forgot password', reset: 'Set a new password' };
+  const copies = {
+    login: 'Sign in to continue to your workspace.',
+    register: 'Start with ₹10,00,000 in paper credits.',
+    forgot: 'Enter your registered email to request a 15-minute reset token (or contact gobullinfo@gmail.com).',
+    reset: 'Enter your reset token and choose a new password (min 8 characters).'
+  };
+  const labels = { login: 'Sign in', register: 'Create account', forgot: 'Request reset token', reset: 'Reset password' };
+  $('#auth-title').textContent = titles[mode];
+  $('#auth-copy').textContent = copies[mode];
+  $('#auth-password-label').textContent = isReset ? 'New password' : 'Password';
+  $('#auth-submit').innerHTML = `${labels[mode]} <span>→</span>`;
+  $('#switch-text').textContent = isReg || isForgot || isReset ? 'Already have an account?' : 'New to GoBull?';
+  $('#switch-auth').textContent = isReg || isForgot || isReset ? 'Sign in' : 'Create an account';
+  $('#forgot-auth-btn').classList.toggle('hidden', isForgot || isReset);
+  $('#auth-password').autocomplete = (isReg || isReset) ? 'new-password' : 'current-password';
+}
+function toggleAuth() { setAuthMode(state.authMode === 'login' ? 'register' : 'login'); }
 function clock() { $('#clock').textContent = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) + ' IST' }
 function pageHeader(title, sub, actions = '') { return `<div class="page-header"><div><div class="eyebrow-line">TRADEPILOT / ${esc(state.page.toUpperCase())}</div><h1>${title}</h1><p>${sub}</p></div><div class="page-actions">${actions}</div></div>` }
 function card(label, val, foot, icon = '↗', tone = '') { return `<div class="metric-card"><div class="metric-top"><span>${label}</span><span class="metric-symbol">${icon}</span></div><div class="metric-value mono ${tone}">${val}</div><div class="metric-foot">${foot}</div></div>` }
@@ -127,9 +192,9 @@ function badgeStatus(s) { return `<span class="pill ${s.toLowerCase()}">${esc(s)
 async function loadAccount(force = false) { if (!force && state.account && Date.now() - state.cache.accountAt < 15000) return state.account; state.account = await api('/account'); state.cache.accountAt = Date.now(); return state.account }
 async function loadMarket(force = false) { if (!force && state.market && Date.now() - state.cache.marketAt < 15000) return state.market; state.market = await api('/market/overview'); state.cache.marketAt = Date.now(); applyMarketMode(state.market.mode); return state.market }
 async function loadWatchlist(force = false) { if (!force && state.watchlist.length && Date.now() - state.cache.watchAt < 15000) return state.watchlist; state.watchlist = await api('/watchlist'); state.cache.watchAt = Date.now(); return state.watchlist }
-async function navigate(page) { state.page = page; const navSeq = (state._navSeq = (state._navSeq || 0) + 1); $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.page === page)); $('#breadcrumb').innerHTML = `Workspace <span>/</span> ${esc({ overview: 'Overview', terminal: 'Trading Terminal', options: 'Option Chain', futures: 'Futures Terminal', news: 'Market News', sarvam: 'Sarvam Assistant', academy: 'Market Academy', dividends: 'Dividend Calendar', strategies: 'Strategy Builder', backtests: 'Backtesting', automations: 'Automations', history: 'Order History', billing: 'Plans & Billing', settings: 'Settings', admin: 'Admin Panel' }[page] || page)}`; $('.sidebar').classList.remove('open'); const content = $('#content'); const loadTimer = setTimeout(() => { if (state._navSeq === navSeq && state.page === page) content.innerHTML = '<div class="loading-panel">Loading workspace...</div>' }, 450); try { await renderPage(); if (state._navSeq === navSeq && state.page === page) { window.scrollTo({ top: 0, behavior: 'instant' }) } } catch (err) { if (state._navSeq === navSeq && state.page === page) { content.innerHTML = `<div class="panel panel-body"><h3>Could not load page</h3><p>${esc(err.message)}</p><button class="btn secondary" id="retry">Retry</button></div>`; $('#retry').onclick = () => navigate(page) } } finally { clearTimeout(loadTimer) } }
+async function navigate(page) { state.page = page; const navSeq = (state._navSeq = (state._navSeq || 0) + 1); $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.page === page)); $('#breadcrumb').innerHTML = `Workspace <span>/</span> ${esc({ overview: 'Overview', terminal: 'Trading Terminal', options: 'Option Chain', futures: 'Futures Terminal', news: 'Market News', sarvam: 'Sarvam Assistant', academy: 'Market Academy', dividends: 'Dividend Calendar', strategies: 'Strategy Builder', backtests: 'Backtesting', automations: 'Automations', history: 'Order History', billing: 'Plans & Billing', settings: 'Settings', legal: 'Terms & Privacy', admin: 'Admin Panel' }[page] || page)}`; $('.sidebar').classList.remove('open'); const content = $('#content'); const loadTimer = setTimeout(() => { if (state._navSeq === navSeq && state.page === page) content.innerHTML = '<div class="loading-panel">Loading workspace...</div>' }, 450); try { await renderPage(); if (state._navSeq === navSeq && state.page === page) { window.scrollTo({ top: 0, behavior: 'instant' }) } } catch (err) { if (state._navSeq === navSeq && state.page === page) { content.innerHTML = `<div class="panel panel-body"><h3>Could not load page</h3><p>${esc(err.message)}</p><button class="btn secondary" id="retry">Retry</button></div>`; $('#retry').onclick = () => navigate(page) } } finally { clearTimeout(loadTimer) } }
 async function refreshPage(quiet = false) { if (!state.user) return; try { if (quiet && document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return; if (state.page === 'overview') await renderPage(); else if (state.page === 'terminal') await renderTerminal(); else if (state.page === 'options') await renderOptions(); else if (state.page === 'automations') await renderAutomations() } catch (e) { if (!quiet) toast(e.message, true) } }
-async function renderPage() { switch (state.page) { case 'overview': return renderOverview(); case 'terminal': return renderTerminal(); case 'options': return renderOptions(); case 'futures': return renderFutures(); case 'news': return renderNews(); case 'dividends': return renderDividends(); case 'strategies': return renderStrategies(); case 'backtests': return renderResearchLab(); case 'automations': return renderAutomations(); case 'history': return renderHistory(); case 'billing': return renderBilling(); case 'settings': return renderSettings(); case 'admin': return renderAdmin() } }
+async function renderPage() { switch (state.page) { case 'overview': return renderOverview(); case 'terminal': return renderTerminal(); case 'options': return renderOptions(); case 'futures': return renderFutures(); case 'news': return renderNews(); case 'dividends': return renderDividends(); case 'strategies': return renderStrategies(); case 'backtests': return renderResearchLab(); case 'automations': return renderAutomations(); case 'history': return renderHistory(); case 'billing': return renderBilling(); case 'settings': return renderSettings(); case 'legal': return renderLegal(); case 'admin': return renderAdmin() } }
 function indicesHTML(indices) { return `<div class="indices">${indices.map(i => `<div class="index-card"><div><strong>${esc(i.name)}</strong><div class="index-price mono">${INR(i.ltp)}</div><div class="small ${pos(i.change_pct)}">${pct(i.change_pct)} <span class="muted">change</span></div></div><div><svg class="spark" viewBox="0 0 100 40"><polyline fill="none" stroke="${i.change_pct >= 0 ? '#3ce1bd' : '#fc6f86'}" stroke-width="2.5" points="0,28 12,22 21,27 34,16 45,20 58,10 70,17 81,9 92,13 100,4"/></svg></div></div>`).join('')}</div>` }
 function positionTable(positions) { if (!positions.length) return empty('No open positions', 'Place an order to see your holdings here.'); return `<div class="table-scroll"><table><thead><tr><th>Instrument</th><th>Qty</th><th>Avg price</th><th>Last quote</th><th>Margin held</th><th>Unrealised P&L</th><th>Action</th></tr></thead><tbody>${positions.map(p => `<tr><td class="td-bold">${esc(p.symbol)}</td><td>${p.qty}</td><td class="mono">${INR(p.avg_price)}</td><td class="mono">${INR(p.ltp)}</td><td class="mono">${INR(p.margin)}</td><td class="mono ${pos(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td><td><button class="link-btn" data-close="${esc(p.symbol)}" data-qty="${Math.abs(p.qty)}" data-side="${p.qty > 0 ? 'SELL' : 'BUY'}">Close ↗</button></td></tr>`).join('')}</tbody></table></div>` }
 function orderTable(orders, limit = 100) { if (!orders.length) return empty('No orders yet', 'Your market, limit and stop orders will appear here.'); return `<div class="table-scroll"><table><thead><tr><th>ID</th><th>Date</th><th>Symbol</th><th>Side</th><th>Qty</th><th>Type</th><th>Price</th><th>Status</th><th>Source</th><th></th></tr></thead><tbody>${orders.slice(0, limit).map(o => `<tr><td>#${o.id}</td><td>${date(o.created_at)}</td><td class="td-bold">${esc(o.symbol)}</td><td><span class="pill ${o.side.toLowerCase()}">${o.side}</span></td><td>${o.qty}</td><td>${o.order_type}</td><td class="mono">${o.fill_price ? INR(o.fill_price) : o.limit_price ? INR(o.limit_price) : o.trigger_price ? INR(o.trigger_price) : '—'}</td><td>${badgeStatus(o.status)}</td><td>${esc(o.source)}</td><td>${o.status === 'PENDING' ? `<button class="link-btn" data-cancel="${o.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` }
@@ -169,10 +234,10 @@ async function renderBilling() {
       ${plans.map(p => `<article class="plan-card ${p.id === 'pro' ? 'featured' : ''}" ${p.id === 'pro' && state.user.plan !== 'pro' ? 'id="pro-plan-card" style="cursor:pointer"' : ''}>
         <span class="badge">${p.id === 'pro' ? 'PRO TIER' : 'FREE TIER'}</span>
         <h3>${esc(p.name)}</h3>
-        <div class="plan-price">${INR(p.price, 0)}<small>${p.price ? '/mo' : ' / forever'}</small></div>
+        <div class="plan-price">${p.id === 'pro' ? '<span style="font-size:22px">Admin-Activated</span><small> · Coming Soon</small>' : `${INR(0, 0)}<small> / forever</small>`}</div>
         <p class="muted">Paper capital: ${INR(p.capital, 0)}</p>
         <ul class="plan-features">${(p.id === 'pro'
-      ? ['Everything in Free tier', '₹1,00,00,000 (1 Cr) paper balance', 'Unlimited Advanced Backtesting Lab', 'Strategy Automations', '7-Day Historical Market Replay', 'Futures Terminal', 'Sarvam AI Assistant (30 questions/hr)']
+      ? ['Everything in Free tier', '₹1,00,00,000 (1 Cr) paper balance', 'Unlimited Advanced Backtesting Lab', 'Strategy Automations', '7-Day Historical Market Replay', 'Futures Terminal', 'Sarvam AI Assistant (5 questions/hr)']
       : ['Home, Watchlist & Equity Trading', '₹10,00,000 (10L) paper balance', 'Futures Terminal & Trading Journal', 'Market News, Dividends & Community', '2 strategy backtests per month', 'Sarvam Assistant (5 questions/hr)']
     ).map(x => `<li>${x}</li>`).join('')}</ul>
         ${p.id === state.user.plan
@@ -207,7 +272,7 @@ async function renderBilling() {
             <button type="button" id="copy-pro-template" class="btn primary">Copy Email Format</button>
           </div>
         </div>
-        <div class="tagline">Step 3 · Once we receive your email, we will activate Pro tier on your account from our admin panel (unlocking ₹1 Cr balance, 7-Day Replay, Automations, unlimited Backtesting, and Sarvam AI).</div>
+        <div class="tagline">Step 3 · No payment or verification is required currently. Pro promotion is done manually by our admin team and takes up to 3 business days.</div>
       </div>
     </section>`;
   const reqPanel = $('#pro-request-panel');
@@ -225,7 +290,92 @@ async function renderBilling() {
   const copyTplBtn = $('#copy-pro-template');
   if (copyTplBtn) copyTplBtn.onclick = () => copyText($('#pro-email-template').value, 'Email format copied');
 }
-async function renderSettings() { $('#content').innerHTML = pageHeader('Account Settings', 'Your simulation account and current application configuration.') + `<div class="grid two"><section class="panel"><div class="panel-head"><h3>Trader profile</h3></div><div class="panel-body"><div class="setting-box"><h4>Name</h4><p>${esc(state.user.name)}</p></div><div class="setting-box"><h4>Email</h4><p>${esc(state.user.email)}</p></div><div class="setting-box"><h4>Access tier</h4><p>${esc(state.user.plan.toUpperCase())} · ${state.user.role === 'admin' ? 'Administrator' : 'Trader'}</p></div><button id="signout-settings" class="btn secondary">Sign out</button></div></section><section class="panel"><div class="panel-head"><h3>Platform safeguards</h3></div><div class="panel-body"><div class="setting-box"><h4>Market data</h4><p>Configurable synthetic demo or personal yfinance research feed. Yahoo data may be delayed, stale or unavailable and is not licensed for public redistribution.</p></div><div class="setting-box"><h4>Execution</h4><p>Entirely simulated backend orders. No connection to a real brokerage or deposit account.</p></div><div class="setting-box"><h4>AI and backtesting</h4><p>Local keyword-based rule parsing, EMA/RSI strategy logic and historical paper simulation. Not an AI recommendation engine.</p></div><div class="setting-box"><h4>Security</h4><p>Password hashes use PBKDF2. Session tokens expire in seven days. Configure HTTPS, backups and stronger deployment controls for any internet-facing deployment.</p></div></div></section></div>`; $('#signout-settings').onclick = async () => { try { await post('/auth/logout', {}) } catch { } logoutLocal() } }
+async function renderSettings() {
+  $('#content').innerHTML = pageHeader('Account Settings', 'Your simulation account, legal policies, and account deletion.') + `
+    <div class="grid two">
+      <section class="panel">
+        <div class="panel-head"><h3>Trader profile</h3></div>
+        <div class="panel-body">
+          <div class="setting-box"><h4>Name</h4><p>${esc(state.user.name)}</p></div>
+          <div class="setting-box"><h4>Email</h4><p>${esc(state.user.email)}</p></div>
+          <div class="setting-box"><h4>Access tier</h4><p>${esc(state.user.plan.toUpperCase())} · ${state.user.role === 'admin' ? 'Administrator' : 'Trader'}</p></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px">
+            <button id="signout-settings" class="btn secondary">Sign out</button>
+            <button id="open-legal-settings" class="btn secondary">Terms, Privacy &amp; Refund Policy</button>
+          </div>
+          <div class="setting-box" style="border-color:#6a3346">
+            <h4 style="color:#ff9dad">Danger Zone · Delete Account</h4>
+            <p class="small">Permanently deletes your GoBull account, virtual portfolios, orders, strategies, Trading Journal, and Academy progress. This cannot be undone.</p>
+            <form id="delete-account-form" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+              <input id="delete-account-password" type="password" class="control" required placeholder="Enter current password" style="flex:1;min-width:180px">
+              <button type="submit" class="btn danger" id="delete-account-btn">Delete Account</button>
+            </form>
+          </div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h3>Platform safeguards</h3></div>
+        <div class="panel-body">
+          <div class="setting-box"><h4>Market data</h4><p>Configurable synthetic demo or personal yfinance research feed. Yahoo data may be delayed, stale or unavailable and is not licensed for public redistribution.</p></div>
+          <div class="setting-box"><h4>Execution</h4><p>Entirely simulated backend orders. No connection to a real brokerage or deposit account.</p></div>
+          <div class="setting-box"><h4>AI and backtesting</h4><p>Local keyword-based rule parsing, EMA/RSI strategy logic and historical paper simulation. Not an AI recommendation engine.</p></div>
+          <div class="setting-box"><h4>Security &amp; Support</h4><p>Password hashes use PBKDF2. Session tokens expire in seven days. For support or bug reports, email <strong>gobullinfo@gmail.com</strong> (response within 24–48 hours).</p></div>
+        </div>
+      </section>
+    </div>`;
+  $('#signout-settings').onclick = async () => { try { await post('/auth/logout', {}) } catch { } logoutLocal() };
+  $('#open-legal-settings').onclick = () => navigate('legal');
+  $('#delete-account-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const pwd = $('#delete-account-password').value;
+    if (!confirm('Are you sure you want to permanently delete your GoBull account and all simulation records?')) return;
+    const btn = $('#delete-account-btn'); btn.disabled = true;
+    try {
+      await api('/account', { method: 'DELETE', body: JSON.stringify({ password: pwd }) });
+      toast('Account deleted permanently');
+      logoutLocal();
+    } catch (err) {
+      toast(err.message, true);
+      btn.disabled = false;
+    }
+  };
+}
+function legalHTML() {
+  return `
+    <div class="grid two">
+      <section class="panel"><div class="panel-head"><h3>Terms of Service</h3></div><div class="panel-body">
+        <div class="setting-box"><h4>Educational Simulation Only</h4><p>GoBull is a virtual paper-trading and market-learning simulator. No real money, real brokerage execution, demat connectivity, or deposit/withdrawal service is provided.</p></div>
+        <div class="setting-box"><h4>No Investment Advice</h4><p>Neither GoBull, Sarvam Assistant, Strategy Builder, nor Market Academy provides SEBI-registered investment advice, stock tips, or guaranteed returns. Users are solely responsible for independent financial decisions.</p></div>
+        <div class="setting-box"><h4>Acceptable Use</h4><p>Do not attempt to bypass rate limits, scrape endpoints, or misuse community/admin features. Accounts may be suspended for abuse.</p></div>
+      </div></section>
+      <section class="panel"><div class="panel-head"><h3>Privacy Policy</h3></div><div class="panel-body">
+        <div class="setting-box"><h4>Data We Collect</h4><p>We store your registered name, email address, PBKDF2-hashed password, and virtual simulator records (orders, portfolios, journal notes, strategies, and Market Academy progress).</p></div>
+        <div class="setting-box"><h4>AI &amp; Data Privacy</h4><p>Your private virtual portfolio, Trading Journal entries, email, and credentials are never sent to external AI providers. We do not sell user data.</p></div>
+        <div class="setting-box"><h4>Data Deletion</h4><p>You can permanently delete your account and personal simulator data anytime from <strong>Settings → Delete Account</strong> or by emailing <strong>gobullinfo@gmail.com</strong>.</p></div>
+      </div></section>
+      <section class="panel"><div class="panel-head"><h3>Refund &amp; Cancellation Policy</h3></div><div class="panel-body">
+        <div class="setting-box"><h4>Current Free / Manual Pro Access</h4><p>GoBull currently does not collect online payments. Pro tier upgrades are granted manually by administrators at no charge (taking up to 3 business days).</p></div>
+        <div class="setting-box"><h4>Future Paid Plans</h4><p>When paid subscriptions launch, full billing, cancellation, and refund terms will be published on this page prior to checkout.</p></div>
+      </div></section>
+      <section class="panel"><div class="panel-head"><h3>Support &amp; Contact</h3></div><div class="panel-body">
+        <div class="setting-box"><h4>Contact Email</h4><p>For bug reports, general help, password assistance, account deletion, or Pro access requests, write to <strong>gobullinfo@gmail.com</strong>.</p></div>
+        <div class="setting-box"><h4>Response Time</h4><p>Support requests are answered within <strong>24–48 hours</strong>. Manual Pro tier promotions take up to <strong>3 business days</strong>.</p></div>
+      </div></section>
+    </div>`;
+}
+async function renderLegal() {
+  $('#content').innerHTML = pageHeader('Terms, Privacy & Refund Policy', 'GoBull legal disclosures, data handling, and support policy.') + legalHTML();
+}
+function openPublicLegalModal() {
+  $('#gb-legal-modal')?.remove();
+  const dlg = document.createElement('div');
+  dlg.id = 'gb-legal-modal';
+  dlg.className = 'gb-modal-backdrop';
+  dlg.innerHTML = `<div class="panel" role="dialog" aria-modal="true" style="max-width:860px;width:94vw;max-height:86vh;overflow:auto"><div class="panel-head"><div><h3>GoBull Terms, Privacy &amp; Refund Policy</h3><p>Educational paper-trading simulator disclosures</p></div><button id="gb-legal-close" class="btn btn-sm secondary">✕ Close</button></div><div class="panel-body">${legalHTML()}</div></div>`;
+  document.body.appendChild(dlg);
+  dlg.onclick = e => { if (e.target === dlg) dlg.remove(); };
+  $('#gb-legal-close').onclick = () => dlg.remove();
+}
 async function renderAdmin() {
   const [stats, users] = await Promise.all([api('/admin/stats'), api('/admin/users')]);
   const renderRows = list => list.map(u => `<tr><td class="td-bold">${esc(u.name)}</td><td>${esc(u.email)}</td><td><span class="pill ${u.role === 'admin' ? 'buy' : ''}">${esc(u.role)}</span></td><td><span class="pill ${u.plan === 'pro' ? 'buy' : ''}">${esc(u.plan.toUpperCase())}</span></td><td>${u.plan_expires_at ? date(u.plan_expires_at) : '—'}</td><td style="white-space:nowrap">${u.plan === 'pro' ? `<button class="link-btn" data-set-plan="${u.id}" data-plan="free">Set Free</button>` : `<button class="link-btn" data-set-plan="${u.id}" data-plan="pro" data-days="30">Pro 30d</button> · <button class="link-btn" data-set-plan="${u.id}" data-plan="pro">Pro Lifetime</button>`}</td></tr>`).join('');
@@ -242,7 +392,7 @@ async function renderAdmin() {
     bindPlanBtns();
   };
 }
-async function init() { $('#auth-form').addEventListener('submit', authSubmit); $('#switch-auth').onclick = toggleAuth; $$('.nav-item').forEach(b => b.onclick = () => navigate(b.dataset.page)); $('#logout').onclick = async () => { try { await post('/auth/logout', {}) } catch { } logoutLocal() }; $('#sidebar-upgrade').onclick = () => navigate('billing'); $('#mobile-menu').onclick = () => $('.sidebar').classList.add('open'); $('#sidebar-close').onclick = () => $('.sidebar').classList.remove('open'); setInterval(clock, 30000); window.addEventListener('resize', () => { if (state.page === 'terminal') drawChart($('#price-chart'), state.chartData); if (state.page === 'backtests' && state.backtest) drawChart($('#equity-chart'), state.backtest.equity_curve, 'equity') }); try { state.user = await api('/me'); showApp(); navigate('overview') } catch { logoutLocal() } }
+async function init() { $('#auth-form').addEventListener('submit', authSubmit); $('#switch-auth').onclick = toggleAuth; const fBtn = $('#forgot-auth-btn'); if (fBtn) fBtn.onclick = () => setAuthMode('forgot'); const lBtn = $('#auth-legal-btn'); if (lBtn) lBtn.onclick = openPublicLegalModal; $$('.nav-item').forEach(b => b.onclick = () => navigate(b.dataset.page)); $('#logout').onclick = async () => { try { await post('/auth/logout', {}) } catch { } logoutLocal() }; $('#sidebar-upgrade').onclick = () => navigate('billing'); $('#mobile-menu').onclick = () => $('.sidebar').classList.add('open'); $('#sidebar-close').onclick = () => $('.sidebar').classList.remove('open'); setInterval(clock, 30000); window.addEventListener('resize', () => { if (state.page === 'terminal') drawChart($('#price-chart'), state.chartData); if (state.page === 'backtests' && state.backtest) drawChart($('#equity-chart'), state.backtest.equity_curve, 'equity') }); try { state.user = await api('/me'); showApp(); navigate('overview') } catch { logoutLocal() } }
 document.addEventListener('DOMContentLoaded', init);
 
 // Market intelligence: read-only headline previews, direct publisher links.

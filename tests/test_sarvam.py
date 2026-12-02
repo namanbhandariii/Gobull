@@ -53,6 +53,7 @@ def test_sarvam_offline_education_and_validation(monkeypatch):
 
 def test_sarvam_financial_advice_and_prompt_injection_refused(monkeypatch):
     monkeypatch.setenv('GOBULL_AI_ENABLED', 'false')
+    monkeypatch.setenv('GOBULL_AI_MAX_REQUESTS_PER_USER_HOUR', '20')
     with tempfile.TemporaryDirectory() as td:
         monkeypatch.setattr(storage, 'DATABASE_PATH', str(Path(td) / 'sarvam_safe.db'))
         with TestClient(app) as client:

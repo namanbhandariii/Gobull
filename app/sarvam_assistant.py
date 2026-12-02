@@ -173,7 +173,7 @@ _TRADE_ID_RE = re.compile(
 def user_hourly_limit(plan: str = "pro") -> int:
     if (plan or "free").lower() != "pro":
         return max(1, min(int(os.getenv("GOBULL_AI_FREE_REQUESTS_PER_USER_HOUR") or 5), 100))
-    return max(1, min(int(os.getenv("GOBULL_AI_MAX_REQUESTS_PER_USER_HOUR") or 30), 500))
+    return max(1, min(int(os.getenv("GOBULL_AI_MAX_REQUESTS_PER_USER_HOUR") or 5), 500))
 
 
 def global_daily_limit() -> int:

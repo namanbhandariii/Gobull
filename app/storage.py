@@ -253,6 +253,13 @@ def init_db():
           updated_at INTEGER NOT NULL,
           PRIMARY KEY(user_id,scenario_id)
         );
+        CREATE TABLE IF NOT EXISTS password_resets(
+          token_hash TEXT PRIMARY KEY,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          expires_at INTEGER NOT NULL,
+          used INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL
+        );
         ''')
         # executescript may auto-commit: future writes still work on c.
         for ddl in (
@@ -373,6 +380,61 @@ def admin_set_user_plan(admin_uid,target_uid,plan,days=None):
                 c.execute('UPDATE accounts SET balance=?,starting_balance=1000000 WHERE user_id=?',(new_bal,target_uid))
         audit(c,admin_uid,'admin_plan_change',f'user={target_uid} plan={plan} days={days}')
         return row(c.execute('SELECT id,email,name,plan,plan_expires_at,role,created_at FROM users WHERE id=?',(target_uid,)))
+
+def create_password_reset(email):
+    email=(email or '').strip().lower()
+    if not email: return None, None
+    now=int(time.time())
+    with transaction() as c:
+        u=row(c.execute('SELECT id,email,name FROM users WHERE email=?',(email,)))
+        if not u: return None, None
+        c.execute('DELETE FROM password_resets WHERE user_id=? OR expires_at<?',(u['id'],now))
+        token=secrets.token_urlsafe(24)
+        th=hashlib.sha256(token.encode()).hexdigest()
+        c.execute('INSERT INTO password_resets(token_hash,user_id,expires_at,used,created_at) VALUES(?,?,?,0,?)',(th,u['id'],now+900,now))
+        audit(c,u['id'],'password_reset_requested','Reset token issued')
+        return token, u
+
+def reset_password_with_token(token,new_password):
+    raw=(token or '').strip()
+    if not raw or len(new_password or '')<8:
+        raise ValueError('Valid reset token and password (at least 8 characters) required')
+    now=int(time.time())
+    th=hashlib.sha256(raw.encode()).hexdigest()
+    with transaction() as c:
+        rec=row(c.execute('SELECT * FROM password_resets WHERE token_hash=?',(th,)))
+        if not rec or rec['used'] or rec['expires_at']<now:
+            raise ValueError('Reset token is invalid or has expired')
+        c.execute('UPDATE users SET password_hash=? WHERE id=?',(hash_password(new_password),rec['user_id']))
+        c.execute('UPDATE password_resets SET used=1 WHERE token_hash=?',(th,))
+        c.execute('DELETE FROM sessions WHERE user_id=?',(rec['user_id'],))
+        audit(c,rec['user_id'],'password_reset_completed','Password updated via reset token')
+    return True
+
+def delete_user_account(uid,password):
+    with transaction() as c:
+        u=row(c.execute('SELECT id,email,role,password_hash FROM users WHERE id=?',(uid,)))
+        if not u: raise LookupError('User not found')
+        if not verify_password(password or '', u['password_hash']):
+            raise PermissionError('Current password is incorrect')
+        if u['role']=='admin':
+            other_admins=c.execute("SELECT COUNT(*) FROM users WHERE role='admin' AND id!=?",(uid,)).fetchone()[0]
+            total_users=c.execute('SELECT COUNT(*) FROM users').fetchone()[0]
+            if other_admins==0 and total_users>1:
+                raise ValueError('Promote another administrator before deleting the sole admin account')
+        # Delete user-owned rows in child tables safely before deleting user
+        for tbl in (
+            'community_reactions','community_members','academy_progress',
+            'replay_orders','replay_sessions','futures_orders','futures_positions',
+            'futures_protection','futures_wallets','journal_trades','journal_lots',
+            'risk_policies','brackets','backtests','strategies','watchlists',
+            'ledger','orders','positions','accounts','password_resets','sessions',
+        ):
+            try: c.execute(f'DELETE FROM {tbl} WHERE user_id=?',(uid,))
+            except Exception: pass
+        c.execute('DELETE FROM users WHERE id=?',(uid,))
+        audit(c,None,'account_deleted',f'Deleted user #{uid}')
+    return True
 
 def academy_get_progress(uid):
     with conn() as c:

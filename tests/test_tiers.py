@@ -80,7 +80,7 @@ def test_free_vs_pro_entitlements_and_admin_management(monkeypatch):
 
             st_pro = client.get('/api/sarvam/status', headers=h_user).json()
             assert st_pro['mode'] == 'gemini_education'
-            assert st_pro['rate_limit_per_hour'] == 30
+            assert st_pro['rate_limit_per_hour'] == 5
             r_gem = client.post('/api/sarvam/ask', headers=h_user, json={'question': 'What is RSI?'})
             assert r_gem.status_code == 200 and r_gem.json()['mode'] == 'gemini_education'
             assert len(gemini_calls) == 1
@@ -94,3 +94,39 @@ def test_free_vs_pro_entitlements_and_admin_management(monkeypatch):
             # Production disables self-service demo-upgrade
             monkeypatch.setattr(app_main, 'PRODUCTION', True)
             assert client.post('/api/subscriptions/demo-upgrade', headers=h_user).status_code == 403
+
+
+def test_forgot_reset_password_delete_account_and_pro_price(monkeypatch):
+    monkeypatch.setenv('MARKET_DATA_MODE', 'demo')
+    with tempfile.TemporaryDirectory() as tmp:
+        monkeypatch.setattr(storage, 'DATABASE_PATH', str(Path(tmp) / 'account_flows.db'))
+        storage.init_db()
+        with TestClient(app) as client:
+            plans = client.get('/api/plans').json()
+            pro = next(p for p in plans if p['id'] == 'pro')
+            assert pro['price'] is None
+            assert pro['price_label'] == 'Coming Soon'
+
+            _register(client, 'admin_keep@example.com', 'Admin')
+            hdr, _ = _register(client, 'user_del@example.com', 'User')
+
+            # Forgot password -> reset password -> login with new password
+            fp = client.post('/api/auth/forgot-password', json={'email': 'user_del@example.com'})
+            assert fp.status_code == 200
+            tok = fp.json()['dev_reset_token']
+            assert tok
+
+            rp = client.post('/api/auth/reset-password', json={'token': tok, 'new_password': 'newSafePassword999'})
+            assert rp.status_code == 200
+
+            # Old password rejected, new password succeeds
+            assert client.post('/api/auth/login', json={'email': 'user_del@example.com', 'password': 'safePassword123'}).status_code == 401
+            lg = client.post('/api/auth/login', json={'email': 'user_del@example.com', 'password': 'newSafePassword999'})
+            assert lg.status_code == 200
+            new_hdr = {'Authorization': 'Bearer ' + lg.json()['token']}
+
+            # Delete account requires correct password
+            assert client.request('DELETE', '/api/account', headers=new_hdr, json={'password': 'wrong'}).status_code == 403
+            del_r = client.request('DELETE', '/api/account', headers=new_hdr, json={'password': 'newSafePassword999'})
+            assert del_r.status_code == 200
+            assert client.get('/api/me', headers=new_hdr).status_code == 401

@@ -40,7 +40,9 @@
             type="text" placeholder="Your name" autocomplete="name"></div>
         <div class="field"><label for="auth-email">Email address</label><input id="auth-email" type="email" required
             placeholder="you@example.com" autocomplete="email"></div>
-        <div class="field"><label for="auth-password">Password</label><input id="auth-password" type="password" required
+        <div class="field hidden" id="reset-token-field"><label for="auth-reset-token">Reset token</label><input id="auth-reset-token"
+            type="text" placeholder="Paste your 15-minute reset token" autocomplete="off"></div>
+        <div class="field" id="password-field"><label for="auth-password" id="auth-password-label">Password</label><input id="auth-password" type="password" required
             minlength="8" placeholder="At least 8 characters" autocomplete="current-password"></div>
         <div class="field hidden" id="bootstrap-field"><label for="auth-bootstrap">Admin setup key (first account only,
             if configured)</label><input id="auth-bootstrap" type="password" autocomplete="off" maxlength="200"
@@ -48,8 +50,9 @@
           id="auth-submit">Sign in <span>→</span></button>
       </form>
       <p class="auth-switch"><span id="switch-text">New to GOBULL?</span> <button id="switch-auth"
-          class="text-button">Create an account</button></p>
-      <p class="auth-bottom">Paper credits only. Nothing here uses real funds.</p>
+          class="text-button">Create an account</button> · <button id="forgot-auth-btn" type="button"
+          class="text-button">Forgot password?</button></p>
+      <p class="auth-bottom">Paper credits only. Nothing here uses real funds. · <button id="auth-legal-btn" type="button" class="text-button">Terms &amp; Privacy</button></p>
     </div>
   </div>
   <div id="app-shell" class="app-shell hidden">
@@ -88,6 +91,7 @@
         <button class="nav-item" data-page="history"><span class="nav-icon">≡</span> Order History</button>
         <button class="nav-item" data-page="billing"><span class="nav-icon">◇</span> Plans & Billing</button>
         <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span> Settings</button>
+        <button class="nav-item" data-page="legal"><span class="nav-icon">§</span> Terms &amp; Privacy</button>
         <button class="nav-item hidden" id="admin-nav" data-page="admin"><span class="nav-icon">▣</span> Admin
           Panel</button>
       </nav>
