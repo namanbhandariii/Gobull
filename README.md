@@ -1,4 +1,6 @@
 > **NEW — Advanced Strategy Backtesting Lab:** The sidebar **Backtesting** page now includes multi-parameter strategies, modelled costs, walk-forward holdout, reproducible data fingerprint, equity analysis and CSV trade export. See [BACKTEST_RESEARCH_GUIDE.md](BACKTEST_RESEARCH_GUIDE.md) for exact formulas, warnings and exclusions.
+>
+> **Sarvam RAG Support Chatbot:** Setup, ingestion (`npm run ingest`), evals (`npm run eval`), admin ops, and deployment are documented in [SARVAM_RAG_README.md](SARVAM_RAG_README.md).
 
 # TradePilot India — Synthetic AI Strategy & Paper Trading Lab
 

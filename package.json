@@ -1,0 +1,10 @@
+{
+  "name": "gobull-sarvam-scripts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Helper npm scripts for GoBull Sarvam RAG ingestion and evaluation (uses Python backend).",
+  "scripts": {
+    "ingest": "python -m app.sarvam_rag.ingest",
+    "eval": "python -m app.sarvam_rag.eval_runner"
+  }
+}

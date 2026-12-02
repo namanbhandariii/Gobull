@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
 from . import market, storage, strategy, yahoo_data, news_dividends, backtest_lab, instrument_catalog, replay, market_insights, community, futures, risk_journal, sarvam_assistant
+from .sarvam_rag.router import router as sarvam_rag_router
 
 log=logging.getLogger(__name__)
 STATIC=Path(__file__).parent/'static'
@@ -93,6 +94,7 @@ _ws_limit=asyncio.Semaphore(100)
 app.add_middleware(GZipMiddleware,minimum_size=500)
 app.add_middleware(CORSMiddleware,allow_origins=allowed,allow_methods=['GET','POST','DELETE','PUT'],allow_headers=['Authorization','Content-Type'])
 app.mount('/static',StaticFiles(directory=str(STATIC)),name='static')
+app.include_router(sarvam_rag_router)
 
 # Browser uses an HttpOnly session cookie. Bearer tokens remain accepted only for
 # existing API clients and automated tests; the shipped browser never stores one.
@@ -867,6 +869,15 @@ def admin_stats(user=Depends(current_user)):
     if user['role']!='admin': raise HTTPException(403,'Admin access only')
     with storage.conn() as c:
         return {'users':c.execute('SELECT COUNT(*) FROM users').fetchone()[0], 'orders':c.execute('SELECT COUNT(*) FROM orders').fetchone()[0], 'strategies':c.execute('SELECT COUNT(*) FROM strategies').fetchone()[0], 'automations':c.execute('SELECT COUNT(*) FROM strategies WHERE enabled=1').fetchone()[0], 'recent_audit':storage.rows(c.execute('SELECT action,details,created_at FROM audit ORDER BY id DESC LIMIT 30'))}
+
+@app.get('/api/admin/sarvam-rag')
+def admin_sarvam_rag(user=Depends(current_user)):
+    if user['role']!='admin': raise HTTPException(403,'Admin access only')
+    from .sarvam_rag.retriever import SupabaseRagStore
+    try:
+        return SupabaseRagStore().get_admin_ops_summary()
+    except Exception as exc:
+        raise HTTPException(503,f'Sarvam RAG ops unavailable: {type(exc).__name__}') from exc
 
 class AcademyProgressIn(BaseModel):
     scenario_id: str = Field(min_length=1,max_length=80)

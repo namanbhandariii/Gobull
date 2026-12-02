@@ -21,7 +21,7 @@
 - **Trading Journal:** Automatically logs open lots and FIFO-matched closed trades across Equity and Futures, lets you record setup, emotion, tags, and notes, shows win-rate/drawdown/profit-factor analytics, and exports to CSV [source: app/risk_journal.py, app/static/risk-journal.js].
 - **Market News & Dividend Calendar:** Shows read-only RSS news headlines from NSE, BSE, Moneycontrol, Livemint, and Economic Times (cached 15 minutes), plus current-quarter NSE dividend corporate action dates [source: app/news_dividends.py, app/static/app.js].
 - **Community:** Provides an announcements feed posted by admins where users can opt in to join, react with 6 fixed emojis, or leave at any time [source: app/community.py, app/static/community.js, COMMUNITY_GUIDE.md].
-- **Sarvam Assistant:** Read-only trading education and personal virtual portfolio/journal explainer supporting built-in offline explanations and optional external AI (`groq` or `gemini`) for Pro users [source: app/sarvam_assistant.py, app/ai_providers/groq_provider.py, app/ai_providers/gemini_provider.py].
+- **Sarvam Assistant:** Read-only trading education and personal virtual portfolio/journal explainer supporting built-in offline explanations and optional external AI (`groq` or `gemini`) for Pro users. Sarvam always describes the latest live code behavior and ignores outdated `.md` guide statements [source: app/sarvam_assistant.py, app/ai_providers/groq_provider.py, app/ai_providers/gemini_provider.py, knowledge/gobull-knowledge.md].
 - **Admin Panel:** Available only to admin accounts for viewing platform stats, searching users, upgrading/downgrading users between Free and Pro (30-day or Lifetime), and syncing the NSE directory [source: app/main.py, app/storage.py, app/static/app.js].
 - **Terms, Privacy & Refund Policy Page:** Accessible from the login screen and **Settings → Terms & Privacy** (`data-page="legal"`), displaying GoBull's Terms of Service, Privacy Policy, Refund & Cancellation Policy, and support contact details [source: app/static/index.html, app/static/app.js].
 
@@ -160,14 +160,3 @@
 ## 9. Support & Contact
 - **Pro Tier Access Email:** `gobullinfo@gmail.com` is listed on the **Plans & Billing** page for manual Pro tier activation requests (takes up to 3 business days) [source: app/static/app.js, knowledge/gobull-knowledge.md].
 - **General Support & Bug Reports:** Email `gobullinfo@gmail.com`; support is provided within 24–48 hours [source: app/static/app.js, knowledge/gobull-knowledge.md].
-
-## 10. GAPS & CONFLICTS
-*(All previously identified gaps have been answered and resolved below.)*
-- **Pro Tier Price:** Resolved — Pro tier is not officially launched as a paid plan yet, so no price tag is shown; promotion is handled manually by administrators (up to 3 business days, no payment or verification required).
-- **Market Replay & Futures Terminal Access:** Resolved — Futures Terminal is open to Free users; 7-Day Market Replay is Pro-only.
-- **Sarvam Hourly Limit:** Resolved — Default limit is 5 questions per hour.
-- **Password Recovery:** Resolved — Implemented `/api/auth/forgot-password` and `/api/auth/reset-password` with 15-minute reset tokens and UI flow on the login screen.
-- **Account Deletion:** Resolved — Implemented `DELETE /api/account` and **Settings → Danger Zone · Delete Account** UI flow.
-- **Terms of Service, Privacy & Refund Policy:** Resolved — Hosted in-app under **Terms & Privacy** (`data-page="legal"` and login screen modal).
-- **General Support & Bug Reports:** Resolved — Use `gobullinfo@gmail.com`; support is provided within 24–48 hours.
-- **Outdated Docs vs. Live Code:** Resolved — Sarvam always describes the latest live code behavior and ignores outdated `.md` guide statements.
