@@ -67,15 +67,17 @@
   gap: 10px;
 }
 .gb-chat-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: #173d3b;
-  border: 1px solid #2d8176;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #173d3b, #1d574f);
+  border: 1px solid #3ce1bd80;
   color: var(--teal);
   display: grid;
   place-items: center;
   font-family: var(--heading);
+  font-size: 12px;
+  letter-spacing: 0.5px;
   font-weight: 800;
 }
 .gb-chat-title strong {

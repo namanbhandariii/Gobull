@@ -43,10 +43,10 @@ def _canned_reply(intent: str, language: str) -> str:
     lang = language.lower()
     if intent == "greeting":
         if lang == "hindi":
-            return "नमस्ते! मैं Sarvam हूँ, GoBull का असिस्टेंट। मैं GoBull के फीचर्स, पेपर ट्रेडिंग, प्लान और सपोर्ट से जुड़े सवालों में आपकी मदद कर सकता हूँ।"
+            return "नमस्ते! मैं SarvamGB हूँ, GoBull का असिस्टेंट। मैं GoBull के फीचर्स, पेपर ट्रेडिंग, प्लान और सपोर्ट से जुड़े सवालों में आपकी मदद कर सकता हूँ।"
         if lang == "hinglish":
-            return "Namaste! Main Sarvam hoon, GoBull ka assistant. Aap mujhse GoBull ke features, paper trading, plans ya support ke baare mein pooch sakte hain."
-        return "Hello! I'm Sarvam, GoBull's assistant. How can I help you with GoBull's paper trading features, plans, or support today?"
+            return "Namaste! Main SarvamGB hoon, GoBull ka assistant. Aap mujhse GoBull ke features, paper trading, plans ya support ke baare mein pooch sakte hain."
+        return "Hello! I'm SarvamGB, GoBull's assistant. How can I help you with GoBull's paper trading features, plans, or support today?"
 
     if intent == "out_of_scope":
         if lang == "hindi":
@@ -161,7 +161,7 @@ def run_chat_pipeline(
             usage["global_tokens"],
             usage["global_cost_usd"],
         )
-        raise ChatHttpError(429, "Sarvam assistant has reached its daily capacity limit. Please try again later.")
+        raise ChatHttpError(429, "SarvamGB assistant has reached its daily capacity limit. Please try again later.")
 
     if intent == "general":
         # 6. GENERATE (general educational answer, no GoBull claims)

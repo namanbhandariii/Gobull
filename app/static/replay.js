@@ -15,7 +15,7 @@ function replayChart(bars) {
 async function renderReplay() {
   replayHalt();
   if (state.user && state.user.plan !== 'pro') {
-    $('#content').innerHTML = `<div class="replay-top"><div><div class="eyebrow">GOBULL / PRO FEATURE</div><h1>7-Day Market Replay</h1><p>Historical candle replay is available on the Pro plan.</p></div></div><section class="replay-panel"><h3>Upgrade to Pro</h3><p class="replay-note">Unlock 7-Day Historical Market Replay, Strategy Automations, unlimited Backtesting, Sarvam AI Assistant, and ₹1 Cr paper capital.</p><button class="btn primary" id="replay-go-plans">View Plans →</button></section>`;
+    $('#content').innerHTML = `<div class="replay-top"><div><div class="eyebrow">GOBULL / PRO FEATURE</div><h1>7-Day Market Replay</h1><p>Historical candle replay is available on the Pro plan.</p></div></div><section class="replay-panel"><h3>Upgrade to Pro</h3><p class="replay-note">Unlock 7-Day Historical Market Replay, Strategy Automations, unlimited Backtesting, SarvamGB AI Assistant, and ₹1 Cr paper capital.</p><button class="btn primary" id="replay-go-plans">View Plans →</button></section>`;
     const btn = $('#replay-go-plans'); if (btn) btn.onclick = () => navigate('billing');
     return;
   }

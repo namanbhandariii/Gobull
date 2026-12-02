@@ -1,6 +1,6 @@
-# Sarvam RAG Support Chatbot — Setup & Operations Guide
+# SarvamGB RAG Support Chatbot — Setup & Operations Guide
 
-Sarvam's RAG backend answers GoBull support and platform questions strictly from `/knowledge/gobull-knowledge.md` using Supabase `pgvector`, Gemini embeddings (`gemini-embedding-001`), Groq (`openai/gpt-oss-120b`) as primary LLM, and Gemini as fallback.
+SarvamGB's RAG backend answers GoBull support and platform questions strictly from `/knowledge/gobull-knowledge.md` using Supabase `pgvector`, Gemini embeddings (`gemini-embedding-001`), Groq (`openai/gpt-oss-120b`) as primary LLM, and Gemini as fallback.
 
 ## 1. Setup Steps
 

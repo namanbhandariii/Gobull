@@ -21,7 +21,7 @@
 - **Trading Journal:** Automatically logs open lots and FIFO-matched closed trades across Equity and Futures, lets you record setup, emotion, tags, and notes, shows win-rate/drawdown/profit-factor analytics, and exports to CSV [source: app/risk_journal.py, app/static/risk-journal.js].
 - **Market News & Dividend Calendar:** Shows read-only RSS news headlines from NSE, BSE, Moneycontrol, Livemint, and Economic Times (cached 15 minutes), plus current-quarter NSE dividend corporate action dates [source: app/news_dividends.py, app/static/app.js].
 - **Community:** Provides an announcements feed posted by admins where users can opt in to join, react with 6 fixed emojis, or leave at any time [source: app/community.py, app/static/community.js, COMMUNITY_GUIDE.md].
-- **Sarvam Assistant:** Read-only trading education and personal virtual portfolio/journal explainer supporting built-in offline explanations and optional external AI (`groq` or `gemini`) for Pro users. Sarvam always describes the latest live code behavior and ignores outdated `.md` guide statements [source: app/sarvam_assistant.py, app/ai_providers/groq_provider.py, app/ai_providers/gemini_provider.py, knowledge/gobull-knowledge.md].
+- **SarvamGB Assistant:** Read-only trading education and personal virtual portfolio/journal explainer supporting built-in offline explanations and optional external AI (`groq` or `gemini`) for Pro users. SarvamGB always describes the latest live code behavior and ignores outdated `.md` guide statements [source: app/sarvam_assistant.py, app/ai_providers/groq_provider.py, app/ai_providers/gemini_provider.py, knowledge/gobull-knowledge.md].
 - **Admin Panel:** Available only to admin accounts for viewing platform stats, searching users, upgrading/downgrading users between Free and Pro (30-day or Lifetime), and syncing the NSE directory [source: app/main.py, app/storage.py, app/static/app.js].
 - **Terms, Privacy & Refund Policy Page:** Accessible from the login screen and **Settings → Terms & Privacy** (`data-page="legal"`), displaying GoBull's Terms of Service, Privacy Policy, Refund & Cancellation Policy, and support contact details [source: app/static/index.html, app/static/app.js].
 
@@ -75,11 +75,11 @@
 - **Free Tier (`plan='free'`):**
   - Price returned by API: ₹0 / forever [source: app/main.py, app/static/app.js].
   - Starting virtual paper balance: ₹10,00,000 (`1,000,000`) [source: app/main.py, app/storage.py].
-  - Includes Home, Watchlist, Equity Trading, Futures Terminal, Portfolio, Order History, Market News, Dividend Calendar, Community (read & react), Trading Journal, My Risk Limits, Market Academy, **2 strategy backtests per month** (30-day rolling window) on `/api/lab/backtest`, and Sarvam Assistant at **5 questions per hour** (offline educational knowledge base only) [source: app/static/app.js, app/main.py, app/sarvam_assistant.py].
+  - Includes Home, Watchlist, Equity Trading, Futures Terminal, Portfolio, Order History, Market News, Dividend Calendar, Community (read & react), Trading Journal, My Risk Limits, Market Academy, **2 strategy backtests per month** (30-day rolling window) on `/api/lab/backtest`, and SarvamGB Assistant at **5 questions per hour** (offline educational knowledge base only) [source: app/static/app.js, app/main.py, app/sarvam_assistant.py].
 - **Pro Tier (`plan='pro'`):**
   - Price / Availability: Pro is not officially launched as a paid plan yet — no price tag is shown (`Admin-Activated · Coming Soon`); promotion is done manually by an administrator at no charge and takes up to 3 business days [source: app/main.py, app/static/app.js, knowledge/gobull-knowledge.md].
   - Starting virtual paper balance: ₹1,00,00,000 (`10,000,000` / 1 Cr), automatically adjusted when upgraded [source: app/main.py, app/storage.py].
-  - Unlocks unlimited Advanced Backtesting Lab, Strategy Builder legacy backtests & Automations, 7-Day Historical Market Replay, and Sarvam AI Assistant at **5 questions per hour** (configurable via `GOBULL_AI_MAX_REQUESTS_PER_USER_HOUR`, with external AI when enabled) [source: app/main.py, app/sarvam_assistant.py, app/static/app.js].
+  - Unlocks unlimited Advanced Backtesting Lab, Strategy Builder legacy backtests & Automations, 7-Day Historical Market Replay, and SarvamGB AI Assistant at **5 questions per hour** (configurable via `GOBULL_AI_MAX_REQUESTS_PER_USER_HOUR`, with external AI when enabled) [source: app/main.py, app/sarvam_assistant.py, app/static/app.js].
   - Admin can grant Pro for **30 days** (`plan_expires_at`, automatically reverting to `free` when expired) or **Lifetime** (no expiry) [source: app/storage.py, app/static/app.js].
 - **Simulated Trading Fees & Slippage:**
   - **Main Equity/Option Paper Execution:** No brokerage, taxes, or slippage fees are deducted in `execute_order()` (`opening_fee_per_unit = 0`) [source: app/storage.py, app/risk_journal.py, PERSONAL_RISK_AND_JOURNAL_GUIDE.md].
@@ -94,7 +94,7 @@
 - **Rate Limiting:** Login attempts are limited to 60/hour per IP and 8 per 15 minutes per email+IP; signups are limited to 5/hour per IP [source: app/main.py].
 - **Role-Based Access:** The first user registered on a fresh database becomes `admin` (requiring `ADMIN_BOOTSTRAP_KEY` in production or when configured); subsequent signups are `user` [source: app/storage.py]. Admin routes require `role == 'admin'` [source: app/main.py].
 - **Production Guards:** Setting `GOBULL_ENV=production` disables `/docs`, `/redoc`, `/openapi.json`, and self-service `/api/subscriptions/demo-upgrade`, requires `ADMIN_BOOTSTRAP_KEY` (>=24 chars) and HTTPS-only `CORS_ORIGINS`, and enables HSTS headers [source: app/main.py].
-- **AI Privacy Controls:** Sarvam never sends your virtual portfolio, Trading Journal records, email, or credentials to Groq or Gemini; all portfolio and journal analysis runs locally in Python [source: app/sarvam_assistant.py, app/ai_providers/groq_provider.py, app/ai_providers/gemini_provider.py].
+- **AI Privacy Controls:** SarvamGB never sends your virtual portfolio, Trading Journal records, email, or credentials to Groq or Gemini; all portfolio and journal analysis runs locally in Python [source: app/sarvam_assistant.py, app/ai_providers/groq_provider.py, app/ai_providers/gemini_provider.py].
 - **Database Persistence:** Supports local SQLite (`data/papertrade.db`) or PostgreSQL/Supabase (`DATABASE_URL`) [source: app/storage.py, .env.example].
 
 ## 6. Payments / Transactions (if applicable)
@@ -108,7 +108,7 @@
 - **Q:** How much virtual balance do I start with?
   **A:** Free accounts start with ₹10,00,000 in main equity paper credits, plus separate ₹10,00,000 virtual wallets for the Futures Terminal and 7-Day Market Replay [source: app/storage.py, app/futures.py, app/replay.py].
 - **Q:** What does the Pro tier include?
-  **A:** Pro increases your main virtual balance to ₹1,00,00,000 (1 Cr) and unlocks unlimited Advanced Backtesting Lab, Strategy Automations, 7-Day Market Replay, and Sarvam AI Assistant (5 questions per hour) [source: app/main.py, app/sarvam_assistant.py, app/static/app.js].
+  **A:** Pro increases your main virtual balance to ₹1,00,00,000 (1 Cr) and unlocks unlimited Advanced Backtesting Lab, Strategy Automations, 7-Day Market Replay, and SarvamGB AI Assistant (5 questions per hour) [source: app/main.py, app/sarvam_assistant.py, app/static/app.js].
 - **Q:** How do I activate the Pro tier?
   **A:** Go to **Plans & Billing**, click **Request Access** on the Pro card, copy the pre-filled email template, and send it to `gobullinfo@gmail.com`. No payment or verification is required currently; manual admin activation takes up to 3 business days [source: app/static/app.js, knowledge/gobull-knowledge.md].
 - **Q:** How many backtests can Free users run?
@@ -135,9 +135,9 @@
   **A:** It keeps only the last 7 calendar days in IST (today plus the prior 6 days) during regular market hours (09:15–15:29 IST) on `1m`, `5m`, and `15m` bars, and automatically deletes older data [source: app/replay.py, MARKET_REPLAY_GUIDE.md].
 - **Q:** What is Market Academy and does it cost extra?
   **A:** Market Academy is an interactive learning module with 73 predefined simulated candlestick scenarios across 6 topics, indicator calculations, playback controls, and Guided/Observation modes; it is available to logged-in users without a Pro restriction [source: app/static/academy.js, app/static/academy-scenarios-1.js, app/static/academy-scenarios-2.js, app/main.py].
-- **Q:** Does Sarvam give stock tips or tell me what to buy or sell?
-  **A:** No. Sarvam refuses requests for real-market buy/sell/hold advice, stock picks, or price predictions, and only explains general trading concepts or summarizes your own virtual portfolio and completed Trading Journal trades [source: app/sarvam_assistant.py].
-- **Q:** How many questions can I ask Sarvam per hour?
+- **Q:** Does SarvamGB give stock tips or tell me what to buy or sell?
+  **A:** No. SarvamGB refuses requests for real-market buy/sell/hold advice, stock picks, or price predictions, and only explains general trading concepts or summarizes your own virtual portfolio and completed Trading Journal trades [source: app/sarvam_assistant.py].
+- **Q:** How many questions can I ask SarvamGB per hour?
   **A:** Free and Pro users have a default limit of 5 questions per hour (configurable for Pro via `GOBULL_AI_MAX_REQUESTS_PER_USER_HOUR`) [source: app/sarvam_assistant.py, app/static/app.js].
 - **Q:** How do My Risk Limits work?
   **A:** You can enable separate limits for Equity and Futures (such as max daily loss, max trade risk %, max open positions, max trades/day, max order notional, max gross exposure, max consecutive losses, and require stop-loss). They block new exposure-increasing orders that breach a rule, while always allowing you to close or reduce positions [source: app/risk_journal.py, PERSONAL_RISK_AND_JOURNAL_GUIDE.md].
@@ -148,7 +148,7 @@
 
 ## 8. Limitations & What GoBull Does NOT Do
 - **No Real Trading or Brokerage Integration:** Does not connect to Zerodha, Upstox, Dhan, NSE, BSE, or any real demat/bank account [source: README.md, app/static/app.js].
-- **No Investment Advice or Signals:** Neither Sarvam, Strategy Builder, nor Market Academy provides SEBI-registered investment advice, stock tips, or future price guarantees [source: app/sarvam_assistant.py, app/static/academy.js].
+- **No Investment Advice or Signals:** Neither SarvamGB, Strategy Builder, nor Market Academy provides SEBI-registered investment advice, stock tips, or future price guarantees [source: app/sarvam_assistant.py, app/static/academy.js].
 - **No Email OTP or MPIN:** Signup does not verify email via OTP, and there is no 4-digit MPIN in the app (password reset uses a 15-minute reset token) [source: app/main.py, GOBULL_DESIGN_IMPLEMENTATION.md].
 - **No Equity Short Selling or Live F&O Data:** Equity short selling is blocked; Option Chain and Futures Terminal use synthetic demo data only (`yfinance` disables options) [source: app/storage.py, app/futures.py, app/market.py].
 - **Poll-Based Exits & Automations:** Pending orders, bracket SL/TP exits, futures exits, and strategy automations run on a ~12-second server polling loop while the server is awake; they do not execute tick-by-tick or while a host is asleep, and cannot protect against market gaps [source: app/main.py, AUTO_EXIT_BRACKET_GUIDE.md].

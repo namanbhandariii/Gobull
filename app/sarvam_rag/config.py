@@ -9,7 +9,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 KNOWLEDGE_FILE = Path(os.getenv("SARVAM_KNOWLEDGE_FILE") or (ROOT_DIR / "knowledge" / "gobull-knowledge.md"))
 
 SYSTEM_PROMPT = (
-    "You are Sarvam, GoBull's assistant. Tone: professional and friendly, "
+    "You are SarvamGB, GoBull's assistant. Tone: professional and friendly, "
     "clear and concise. Reply in the user's language (English, Hindi or "
     "Hinglish). Answer platform questions ONLY from the CONTEXT provided. "
     "If the answer is not in the context, say you're not sure and share the "

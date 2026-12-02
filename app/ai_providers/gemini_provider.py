@@ -15,7 +15,7 @@ log = logging.getLogger(__name__)
 DEFAULT_MODEL = "gemini-3-flash-preview"
 
 EDUCATION_SYSTEM_INSTRUCTION = (
-    "You are GoBull Sarvam, a strictly educational Indian stock market assistant. "
+    "You are GoBull SarvamGB, a strictly educational Indian stock market assistant. "
     "You ONLY explain general financial and trading concepts (such as RSI, EMA, SMA, "
     "MACD, candlestick charts, stop-loss concepts, risk-reward ratio, position sizing, "
     "futures contracts, futures margin, P&L math, backtesting, and trading journals).\n"
@@ -133,7 +133,7 @@ def generate_educational_answer(question: str) -> tuple[str, str]:
             log.warning("Gemini educational request rate-limited/quota-exhausted.")
             raise ProviderQuotaExceeded(
                 "AI responses are temporarily unavailable. You can continue using "
-                "Sarvam's built-in educational and portfolio analysis features."
+                "SarvamGB's built-in educational and portfolio analysis features."
             ) from exc
         _record("failures", type(exc).__name__)
         log.warning("Gemini educational request failed (%s).", type(exc).__name__)

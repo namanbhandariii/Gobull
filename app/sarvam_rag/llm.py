@@ -205,7 +205,7 @@ def route_intent(message: str, cfg: SarvamConfig | None = None) -> dict[str, str
     """Step 3: Classify message into {intent, language}."""
     cfg = cfg or get_config()
     sys_inst = (
-        "Classify the user message for GoBull's support assistant Sarvam. "
+        "Classify the user message for GoBull's support assistant SarvamGB. "
         "Return ONLY valid JSON with keys: \"intent\" and \"language\".\n"
         "intent must be one of:\n"
         "- \"platform\": questions about GoBull features, pricing, Pro tier, paper trading, academy, backtesting, replay, risk limits, journal, login, password, account, support, or policies\n"

@@ -14,7 +14,7 @@ from . import risk_journal, storage
 from .ai_providers import gemini_provider, groq_provider
 
 DISCLAIMER = (
-    "GoBull Sarvam provides general trading education and explanations of virtual "
+    "GoBull SarvamGB provides general trading education and explanations of virtual "
     "simulator records only. It does not provide investment advice, research "
     "recommendations, trading signals, price predictions, or real-market buy, sell, "
     "or hold instructions. GoBull is not represented as a SEBI-registered investment "
@@ -26,7 +26,7 @@ INPUT_NOTICE = "Educational use only. No real-market trading advice."
 
 QUOTA_UNAVAILABLE_MSG = (
     "AI responses are temporarily unavailable. You can continue using "
-    "Sarvam's built-in educational and portfolio analysis features."
+    "SarvamGB's built-in educational and portfolio analysis features."
 )
 
 SUPPORTED_TOPICS = [
@@ -402,7 +402,7 @@ def _offline_education_answer(low: str) -> tuple[str, str | None, str]:
     return (
         "out_of_scope",
         None,
-        "That question is outside Sarvam's built-in educational knowledge base. "
+        "That question is outside SarvamGB's built-in educational knowledge base. "
         "I can explain core trading concepts (RSI, EMA, SMA, MACD, candlesticks, stop-loss, "
         "risk-reward, position sizing, futures margin, P&L, backtesting, trading journals) "
         "or analyse your own recorded virtual portfolio and completed Trading Journal trades.",

@@ -37,20 +37,20 @@
 
     const fab = createEl('button', 'gb-chat-fab');
     fab.type = 'button';
-    fab.setAttribute('aria-label', 'Open Sarvam support chat');
+    fab.setAttribute('aria-label', 'Open SarvamGB support chat');
     const dot = createEl('span', 'gb-chat-fab-dot');
     fab.appendChild(dot);
-    fab.appendChild(document.createTextNode('Ask Sarvam'));
+    fab.appendChild(document.createTextNode('Ask SarvamGB'));
 
     const drawer = createEl('section', 'gb-chat-drawer hidden');
-    drawer.setAttribute('aria-label', 'Sarvam Support Assistant');
+    drawer.setAttribute('aria-label', 'SarvamGB Support Assistant');
 
     // Header
     const head = createEl('div', 'gb-chat-head');
     const titleWrap = createEl('div', 'gb-chat-title');
-    const avatar = createEl('div', 'gb-chat-avatar', 'S');
+    const avatar = createEl('div', 'gb-chat-avatar', 'GB');
     const titleText = createEl('div', '');
-    titleText.appendChild(createEl('strong', '', 'Sarvam Assistant'));
+    titleText.appendChild(createEl('strong', '', 'SarvamGB Assistant'));
     titleText.appendChild(createEl('small', '', 'GoBull Support & Education'));
     titleWrap.appendChild(avatar);
     titleWrap.appendChild(titleText);
@@ -83,7 +83,7 @@
     input.type = 'text';
     input.maxLength = 1000;
     input.placeholder = 'Ask about GoBull features, plans, or support...';
-    input.setAttribute('aria-label', 'Message Sarvam');
+    input.setAttribute('aria-label', 'Message SarvamGB');
     const sendBtn = createEl('button', 'gb-chat-send', 'Send');
     sendBtn.type = 'submit';
     form.appendChild(input);
@@ -202,7 +202,7 @@
         createEl(
           'div',
           'gb-msg-bubble',
-          "Hi! I'm Sarvam, GoBull's assistant. Ask me about GoBull's paper trading features, plans, risk limits, Market Academy, or support."
+          "Hi! I'm SarvamGB, GoBull's assistant. Ask me about GoBull's paper trading features, plans, risk limits, Market Academy, or support."
         )
       );
       msgList.appendChild(welcome);
@@ -258,7 +258,7 @@
         });
 
         if (!res.ok) {
-          let detail = 'Unable to reach Sarvam right now.';
+          let detail = 'Unable to reach SarvamGB right now.';
           try {
             const errJson = await res.json();
             if (errJson && errJson.detail) detail = String(errJson.detail);
